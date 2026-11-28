@@ -26,11 +26,11 @@
     "typecheck": "vue-tsc"
   },
   "dependencies": {
-    "@nativue/svg": "^0.1.0",
     "lucide": "^1.82.0"
   },
   "peerDependencies": {
-    "@nativue/core": ">=0.16.0"
+    "@nativue/core": ">=0.16.0",
+    "@nativue/svg": ">=0.1.0"
   },
   "files": [
     "src"

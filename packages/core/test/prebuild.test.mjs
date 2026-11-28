@@ -825,7 +825,7 @@ try {
   )
 
   await asyncTest(
-    'also finds the native packages a nativue package depends on',
+    'also finds the native packages a nativue package depends on, peers included',
     async (appDirectory) => {
       const writeManifest = (directory, manifest) => {
         mkdirSync(directory, { recursive: true })
@@ -834,18 +834,26 @@ try {
       const iconsDirectory = join(appDirectory, 'node_modules', 'nativue-icons')
       const svgDirectory = join(iconsDirectory, 'node_modules', 'nativue-svg')
 
+      const chartsDirectory = join(appDirectory, 'node_modules', 'nativue-charts')
+
       writeManifest(appDirectory, { dependencies: { 'nativue-icons': '1.0.0', lodash: '1.0.0' } })
-      // A JS-only package made for nativue, bringing a native one nested under it.
+      // A JS-only package made for nativue, bringing a native one nested under it, and a peer the
+      // package manager installed next to it, in the app's node_modules.
       writeManifest(iconsDirectory, {
         name: 'nativue-icons',
         dependencies: { 'nativue-svg': '1.0.0' },
-        peerDependencies: { '@nativue/core': '*' },
+        peerDependencies: { '@nativue/core': '*', 'nativue-charts': '*', 'nativue-maps': '*' },
+        // Installed for another reason, not asked for: left out.
+        peerDependenciesMeta: { 'nativue-maps': { optional: true } },
       })
-      writeManifest(svgDirectory, { name: 'nativue-svg', nativue: { plugin: './plugin.mjs' } })
-      writeFileSync(
-        join(svgDirectory, 'plugin.mjs'),
-        "export default () => ({ name: 'nativue-svg' })",
-      )
+      for (const [name, directory] of [
+        ['nativue-svg', svgDirectory],
+        ['nativue-charts', chartsDirectory],
+        ['nativue-maps', join(appDirectory, 'node_modules', 'nativue-maps')],
+      ]) {
+        writeManifest(directory, { name, nativue: { plugin: './plugin.mjs' } })
+        writeFileSync(join(directory, 'plugin.mjs'), `export default () => ({ name: '${name}' })`)
+      }
       // Not made for nativue: its dependencies aren't looked at.
       writeManifest(join(appDirectory, 'node_modules', 'lodash'), {
         name: 'lodash',
@@ -856,7 +864,10 @@ try {
         nativue: { plugin: './plugin.mjs' },
       })
 
-      assert.deepStrictEqual(await resolvePlugins(appDirectory), [{ name: 'nativue-svg' }])
+      assert.deepStrictEqual(await resolvePlugins(appDirectory), [
+        { name: 'nativue-svg' },
+        { name: 'nativue-charts' },
+      ])
     },
   )
   test("a package's Swift target depends on the linked packages it requires", (appDirectory) => {

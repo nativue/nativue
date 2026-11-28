@@ -71,6 +71,10 @@ Apps find it among their dependencies, with nothing to configure:
   the `sources` folder (a library whose `build.gradle.kts` depends on `project(":nativue")`) to the
   app, and the plugin class to the ones nativue creates.
 
+A package made for nativue (with a `nativue` field, or a peer dependency on `@nativue/core`) also
+brings the native packages in its `dependencies` and `peerDependencies`: `@nativue/icons` brings
+`@nativue/svg`.
+
 `plugin` is a public class with a public, argument-less constructor. It registers functions and
 views (`NativuePlugin`, `PluginRegistry`, `PluginView` in `@nativue/core`'s `ios/Plugins.swift` and
 `android/.../Plugins.kt`):
