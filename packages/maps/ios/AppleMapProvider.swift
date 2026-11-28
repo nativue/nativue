@@ -25,6 +25,7 @@ final class AppleMapProvider: NSObject, MapProvider, MKMapViewDelegate, UIGestur
     private var followsUserLocation = false
     private var hasReportedReady = false
     private var missingClusterCounts = Set<Int>()
+    private weak var selectedMarkerTap: UITapGestureRecognizer?
 
     override init() {
         super.init()
@@ -275,16 +276,38 @@ final class AppleMapProvider: NSObject, MapProvider, MKMapViewDelegate, UIGestur
         tap.require(toFail: longPress)
         tap.delegate = self
 
-        [doubleTap, tap, longPress].forEach(mapView.addGestureRecognizer)
+        // MapKit calls didSelect only for a marker not selected yet: one showing its callout is pressed here.
+        let selectedMarkerTap = UITapGestureRecognizer(target: self, action: #selector(selectedMarkerPressed))
+        selectedMarkerTap.cancelsTouchesInView = false
+        selectedMarkerTap.delegate = self
+
+        [doubleTap, tap, longPress, selectedMarkerTap].forEach(mapView.addGestureRecognizer)
+        self.selectedMarkerTap = selectedMarkerTap
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
     }
 
-    // A press on a marker or the user's dot is theirs, not the map's.
+    // A press on a marker or the user's dot is theirs, not the map's; a selected marker's is selectedMarkerTap's.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        sequence(first: touch.view, next: { $0?.superview }).allSatisfy { !($0 is MKAnnotationView) }
+        let annotation = annotationView(touched: touch)?.annotation
+
+        if gestureRecognizer === selectedMarkerTap {
+            return annotation is MarkerAnnotation && mapView.selectedAnnotations.contains { $0 === annotation }
+        }
+
+        return annotation == nil
+    }
+
+    private func annotationView(touched touch: UITouch) -> MKAnnotationView? {
+        sequence(first: touch.view, next: { $0?.superview }).lazy.compactMap { $0 as? MKAnnotationView }.first
+    }
+
+    @objc private func selectedMarkerPressed(_ recognizer: UITapGestureRecognizer) {
+        guard let annotation = mapView.selectedAnnotations.first(where: { $0 is MarkerAnnotation }) as? MarkerAnnotation else { return }
+
+        events.markerPress(id: annotation.marker.id)
     }
 
     @objc private func pressed(_ recognizer: UITapGestureRecognizer) {
