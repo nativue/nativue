@@ -194,15 +194,33 @@ final class AppleMapProvider: NSObject, MapProvider, MKMapViewDelegate, UIGestur
         }
     }
 
+    /// North up and flat, every coordinate inside the padding.
     func fit(_ coordinates: [CLLocationCoordinate2D], padding: UIEdgeInsets, animated: Bool) {
         let points = coordinates.map(MKMapPoint.init)
         guard let first = points.first else { return }
 
-        // One coordinate, or a few close together: MapKit zooms as far as it goes.
         let rect = points.reduce(MKMapRect(origin: first, size: MKMapSize())) { rect, point in
             rect.union(MKMapRect(origin: point, size: MKMapSize()))
         }
-        mapView.setVisibleMapRect(rect, edgePadding: padding, animated: animated)
+        let width = max(1, mapView.bounds.width - padding.left - padding.right)
+        let height = max(1, mapView.bounds.height - padding.top - padding.bottom)
+        // The world is MKMapSize.world wide in map points, and 512 points wide at zoom 0.
+        let zoomForWidth = log2(width * MKMapSize.world.width / (max(rect.width, 1) * 512))
+        let zoomForHeight = log2(height * MKMapSize.world.height / (max(rect.height, 1) * 512))
+        let zoom = min(zoomForWidth, zoomForHeight, 16)
+        // Uneven padding moves the center, so the rect sits in the middle of what the padding leaves.
+        let pointsPerMapPoint = 512 * pow(2, zoom) / MKMapSize.world.width
+        let center = MKMapPoint(
+            x: rect.midX - (padding.left - padding.right) / 2 / pointsPerMapPoint,
+            y: rect.midY - (padding.top - padding.bottom) / 2 / pointsPerMapPoint
+        )
+        let target = mapKitCamera(MapCamera(center: center.coordinate, zoom: zoom, bearing: 0, pitch: 0))
+
+        if animated {
+            UIView.animate(withDuration: 0.5) { self.mapView.camera = target }
+        } else {
+            mapView.camera = target
+        }
     }
 
     private func mapKitCamera(_ camera: MapCamera) -> MKMapCamera {
