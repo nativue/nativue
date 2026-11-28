@@ -92,7 +92,7 @@ export interface UserLocation {
 export interface MapViewMethods {
   /** Moves the camera to what's given, keeping the rest. duration: milliseconds, 500 by default. */
   animateCamera(camera: Partial<Camera>, options?: { duration?: number }): Promise<void>
-  /** Shows every coordinate, with padding (points, 32 by default) inside the map's edges. */
+  /** Shows every coordinate, north up and flat, with padding (points, 32 by default) inside the map's edges. */
   fitToCoordinates(
     coordinates: Coordinate[],
     options?: { padding?: number | Partial<EdgePadding>; animated?: boolean },

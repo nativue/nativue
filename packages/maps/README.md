@@ -97,11 +97,11 @@ are `{ latitude, longitude }`, as `@nativue/location` gives them.
 
 A ref to it has:
 
-| Method                                                   |                                                                                                  |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `animateCamera(camera, { duration? })`                   | moves to what's given of `{ center, zoom, bearing, pitch }`, keeping the rest; 500 ms by default |
-| `fitToCoordinates(coordinates, { padding?, animated? })` | shows them all; `padding` is points, or `{ top, right, bottom, left }` (32 by default)           |
-| `getCamera()`                                            | `{ center, zoom, bearing, pitch }`                                                               |
+| Method                                                   |                                                                                                           |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `animateCamera(camera, { duration? })`                   | moves to what's given of `{ center, zoom, bearing, pitch }`, keeping the rest; 500 ms by default          |
+| `fitToCoordinates(coordinates, { padding?, animated? })` | shows them all, north up and flat; `padding` is points, or `{ top, right, bottom, left }` (32 by default) |
+| `getCamera()`                                            | `{ center, zoom, bearing, pitch }`                                                                        |
 
 ### The user's location
 
