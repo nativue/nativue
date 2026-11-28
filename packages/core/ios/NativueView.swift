@@ -21,21 +21,42 @@ public struct NativueView: View {
     }
 }
 
-struct VueRoot: UIViewRepresentable {
+struct VueRoot: UIViewControllerRepresentable {
     let plugins: [NativuePlugin]
 
     func makeCoordinator() -> Bridge {
         Bridge(plugins: plugins)
     }
 
-    func makeUIView(context: Context) -> RootView {
-        let rootView = RootView()
-        context.coordinator.start(rootView: rootView)
+    func makeUIViewController(context: Context) -> RootViewController {
+        let controller = RootViewController()
+        context.coordinator.start(rootViewController: controller)
 
-        return rootView
+        return controller
     }
 
-    func updateUIView(_ rootView: RootView, context: Context) {}
+    func updateUIViewController(_ controller: RootViewController, context: Context) {}
+}
+
+/// The SwiftUI host's child: the status bar follows its <StatusBar> settings.
+final class RootViewController: UIViewController {
+    let rootView = RootView()
+    var statusBarStyle = UIStatusBarStyle.default
+    var isStatusBarHidden = false
+
+    override func loadView() {
+        view = rootView
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { statusBarStyle }
+    override var prefersStatusBarHidden: Bool { isStatusBarHidden }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+
+    func setStatusBar(style: String, hidden: Bool) {
+        statusBarStyle = ["light": .lightContent, "dark": .darkContent][style] ?? .default
+        isStatusBarHidden = hidden
+        UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
+    }
 }
 
 /// Root of the native tree; runs the Yoga layout pass whenever UIKit lays it out.

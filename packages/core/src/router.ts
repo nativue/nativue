@@ -27,6 +27,7 @@ import {
   type VNode,
 } from '@vue/runtime-core'
 import { processColor } from './colors'
+import { FOCUS_KEY, useIsFocused } from './focus'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
 import { createApp } from './renderer'
@@ -140,8 +141,6 @@ interface NavigatorOptions {
 const ENTRY_KEY: InjectionKey<Entry | null> = Symbol('page entry')
 const LAYOUT_ENTRY_KEY: InjectionKey<Entry> = Symbol('layout entry')
 const NAVIGATOR_KEY: InjectionKey<NavigatorOptions> = Symbol('navigator options')
-const FOCUS_KEY: InjectionKey<ComputedRef<boolean>> = Symbol('focus')
-const ALWAYS_FOCUSED = computed(() => true)
 
 // ---------- Route tree ----------
 
@@ -517,11 +516,7 @@ export function usePathname(): string {
   return injectPageEntry('usePathname').href.split('?')[0]
 }
 
-// Whether this screen is the one on screen: on top of its stack (or the selected tab), inside a
-// focused parent. A ref.
-export function useIsFocused(): ComputedRef<boolean> {
-  return inject(FOCUS_KEY, ALWAYS_FOCUSED)
-}
+export { useIsFocused }
 
 // Runs `effect` whenever the screen gains focus; the function it returns runs when it loses focus
 // (or unmounts), e.g. to reload data when coming back to a screen.

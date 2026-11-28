@@ -49,6 +49,10 @@ import kotlin.concurrent.thread
  */
 class Bridge(private val activity: ComponentActivity, private val rootView: RootView) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** SplashScreen.preventAutoHide(): set on the JS thread, read by the activity while it draws. */
+    @Volatile var keepsSplashScreen = false
+        private set
+    val showsError get() = errorOverlay.isShown
 
     /** The dev server address that answered last (set by listenForReload, read when symbolicating). */
     @Volatile
@@ -386,6 +390,24 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         put("reportError") { arguments -> reportError(arguments[0] as String, arguments[1] as String) }
         put("windowSize") { _ -> windowSize }
         put("platform") { _ -> "android" }
+        put("platformVersion") { _ -> Build.VERSION.SDK_INT }
+        put("openURL", asyncCall { arguments, promise ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(arguments[0] as String))
+
+            mainHandler.post {
+                try {
+                    activity.startActivity(intent)
+                    promise.resolve(true)
+                } catch (error: ActivityNotFoundException) {
+                    promise.resolve(false)
+                }
+            }
+        })
+        put("setStatusBar") { arguments ->
+            val (style, isHidden) = arguments[0] as String to (arguments[1] as Boolean)
+            mainHandler.post { SystemBars.setStatusBar(activity.window, style, isHidden) }
+        }
+        put("keepSplashScreen") { arguments -> keepsSplashScreen = arguments[0] as Boolean }
         put("colorScheme") { _ -> colorScheme() }
         put("appState") { _ -> appState }
         put("savedNavigation") { _ -> savedNavigation }

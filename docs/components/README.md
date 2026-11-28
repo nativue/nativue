@@ -19,6 +19,7 @@ The components are global in every template: no import needed. Each one is a rea
 | [`ActivityIndicator`](activity-indicator.md)        | a spinner                                             |
 | [`SafeAreaView`](safe-area-view.md)                 | keeps content clear of the notch and system bars      |
 | [`KeyboardAvoidingView`](keyboard-avoiding-view.md) | moves content above the keyboard                      |
+| [`StatusBar`](status-bar.md)                        | the status bar's icons, or hiding it, per screen      |
 
 Navigation components (`Stack`, `Tabs`, `Link`) are in [Navigation](../navigation.md), icons in
 [`@nativue/icons`](../../packages/icons/README.md), and `<svg>` in

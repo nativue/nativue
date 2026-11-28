@@ -166,9 +166,49 @@ They parse URLs more loosely than a browser: no international domain names (puny
 
 ```ts
 Platform.OS // 'ios' | 'android'
+Platform.Version // iOS: the system's version, '18.2'; Android: the API level, 35
 Platform.select({ ios: 'Settings', android: 'Preferences' }) // the current platform's value
 Platform.select({ ios: 17, default: 16 }) // `default` covers the others
 ```
+
+## Linking
+
+Opens a URL in the app that handles it: the browser, the phone, mail, WhatsApp, Maps.
+
+```ts
+import { Linking, NativeError } from 'vue'
+
+await Linking.openURL('https://nativue.dev')
+await Linking.openURL('tel:+5511999999999')
+await Linking.openURL('mailto:hello@example.com?subject=Hi')
+await Linking.openURL('https://wa.me/5511999999999') // WhatsApp, or the browser without it
+
+try {
+  await Linking.openURL('whatsapp://send?phone=5511999999999')
+} catch (error) {
+  // No app takes the URL (WhatsApp isn't installed): error.code is 'ERR_UNAVAILABLE'
+}
+```
+
+URLs that open the app itself go through [`onOpenURL` and the router](navigation.md#deep-links).
+
+## SplashScreen
+
+The splash screen (`splash` in [`nativue.config.ts`](app-config.md)) stays until the first screen has
+rendered. To keep it until the screen has its data, call `preventAutoHide()` before the app renders,
+in `src/app.ts` or the root layout's `<script setup>`, then `hide()`:
+
+```ts
+import { SplashScreen } from 'vue'
+
+SplashScreen.preventAutoHide()
+
+await loadSession()
+SplashScreen.hide()
+```
+
+Call `hide()` even when loading fails, or the app stays behind the splash screen. In development,
+an error shows over it.
 
 ## Appearance
 

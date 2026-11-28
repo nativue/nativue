@@ -53,6 +53,9 @@ const openedSessions = []
 const authenticationOptions = []
 // What @nativue/maps' native side was asked, as [name, mapId, ...arguments].
 const mapCalls = []
+// What <StatusBar> and Linking.openURL asked native for.
+const statusBarCalls = []
+const openedURLs = []
 // The watches @nativue/location started and stopped, as [name, watchId, options?].
 const locationCalls = []
 const POSITION = {
@@ -289,6 +292,13 @@ globalThis.__native = {
   'plugin:notifications.setForegroundPresentation': () => null,
   windowSize: () => WINDOW,
   platform: () => 'ios',
+  platformVersion: () => '18.2',
+  setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
+  keepSplashScreen: () => {},
+  openURL: (callId, url) => {
+    openedURLs.push(url)
+    resolvesWith(!url.startsWith('nativue-missing-app:'))(callId)
+  },
   colorScheme: () => 'light',
 
   reportError: (message, details) => reportedErrors.push({ message, details }),
@@ -1772,6 +1782,25 @@ assert.deepEqual(
   sqliteQueries.find(([sql]) => sql.startsWith('INSERT')),
   ['INSERT INTO todos (title) VALUES (?1)', ['Buy milk']],
 )
+
+// System: Platform.Version, Linking.openURL, and <StatusBar> while its screen is focused.
+const systemId = await open('explore/system')
+await settle()
+assert.ok(renderedTexts(systemId).includes('ios 18.2'))
+assert.deepEqual(statusBarCalls.at(-1), ['auto', false])
+press(pressableContaining('light', systemId))
+await settle()
+assert.deepEqual(statusBarCalls.at(-1), ['light', false])
+press(pressableContaining('An app that isn’t installed', systemId))
+await settle()
+await settle()
+assert.deepEqual(openedURLs, ['nativue-missing-app://open'])
+assert.ok(
+  renderedTexts(systemId).includes('ERR_UNAVAILABLE: No app can open nativue-missing-app://open'),
+)
+await open('explore')
+await settle()
+assert.deepEqual(statusBarCalls.at(-1), ['auto', false])
 
 // ---------- Errors ----------
 
