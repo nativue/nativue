@@ -132,9 +132,30 @@ npm run build && npm run typecheck && npm run ios
 
 ## Releasing
 
-1. Bump the versions of the packages that changed, in their `package.json`. `@nativue/core` and
-   `create-nativue` share a version: new apps depend on the `@nativue/core` matching
-   `create-nativue`'s.
-2. Commit as `chore: release x.y.z` and push.
-3. Publish the changed packages:
-   `npm publish -w @nativue/core -w create-nativue -w @nativue/tailwind -w @nativue/haptics -w @nativue/clipboard -w @nativue/sqlite`.
+[release-please](https://github.com/googleapis/release-please) does it, from the Conventional Commits
+on `main` (`.github/workflows/release.yml`):
+
+1. It keeps a `chore: release main` pull request open with each changed package's next version and
+   changelog: `feat` bumps the minor version, `fix` the patch one (a breaking change, the minor one
+   while below 1.0). Only the commits that touch a package's folder count for it, so the pull request's
+   title, which becomes the squashed commit, must follow Conventional Commits.
+2. Merging it tags each release (`core-v0.23.0`) and publishes each package whose version npm doesn't
+   have yet, with the `NPM_TOKEN` secret: a granular token that publishes `@nativue/*` and
+   `create-nativue`, valid for at most 90 days. If publishing fails (an expired token), renew it and
+   run the Release workflow by hand (Actions → Release → Run workflow): it publishes what's missing.
+
+The release pull request has no CI checks: GitHub doesn't run workflows for pull requests opened with
+the workflow's own token. Everything in it already passed CI on `main`; it only changes versions and
+changelogs.
+
+`@nativue/core` and `create-nativue` always share a version (`linked-versions` in
+`release-please-config.json`): new apps depend on the `@nativue/core` matching `create-nativue`'s.
+
+By hand, in a commit on `main` (release-please rewrites its own pull request's branch):
+
+- A package's `peerDependencies` on `@nativue/core`: raise it, in the change that starts using something
+  new in core, to the version the release pull request gives core.
+- `@nativue/icons`' dependency on `@nativue/svg`, when the release pull request raises svg's minor
+  version.
+- A new package: add it to `release-please-config.json`, and to `.release-please-manifest.json` and its
+  `package.json` as `0.0.0`. The `feat` adding it makes the release pull request publish `0.1.0`.

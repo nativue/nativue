@@ -1,0 +1,85 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "bootstrap-sha": "bfb733a5fb04831a55ecef863ddba05213e472ca",
+  "include-component-in-tag": true,
+  "bump-minor-pre-major": true,
+  "packages": {
+    "packages/auth-session": {
+      "component": "auth-session"
+    },
+    "packages/biometrics": {
+      "component": "biometrics"
+    },
+    "packages/clipboard": {
+      "component": "clipboard"
+    },
+    "packages/core": {
+      "component": "core"
+    },
+    "packages/create-nativue": {
+      "component": "create-nativue"
+    },
+    "packages/crypto": {
+      "component": "crypto"
+    },
+    "packages/device": {
+      "component": "device"
+    },
+    "packages/file-system": {
+      "component": "file-system"
+    },
+    "packages/haptics": {
+      "component": "haptics"
+    },
+    "packages/icons": {
+      "component": "icons"
+    },
+    "packages/image-picker": {
+      "component": "image-picker"
+    },
+    "packages/localization": {
+      "component": "localization"
+    },
+    "packages/location": {
+      "component": "location"
+    },
+    "packages/maps": {
+      "component": "maps"
+    },
+    "packages/maps-maplibre": {
+      "component": "maps-maplibre"
+    },
+    "packages/network": {
+      "component": "network"
+    },
+    "packages/notifications": {
+      "component": "notifications"
+    },
+    "packages/secure-store": {
+      "component": "secure-store"
+    },
+    "packages/share": {
+      "component": "share"
+    },
+    "packages/sqlite": {
+      "component": "sqlite"
+    },
+    "packages/svg": {
+      "component": "svg"
+    },
+    "packages/tailwind": {
+      "component": "tailwind"
+    },
+    "packages/webview": {
+      "component": "webview"
+    }
+  },
+  "plugins": [
+    {
+      "type": "linked-versions",
+      "groupName": "core",
+      "components": ["core", "create-nativue"]
+    }
+  ]
+}

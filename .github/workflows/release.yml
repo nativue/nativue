@@ -1,0 +1,57 @@
+name: Release
+
+# release-please keeps a "chore: release main" pull request with each changed package's next version and
+# changelog, from the Conventional Commits merged since its last release. Merging it tags the releases,
+# and this publishes them to npm.
+on:
+  push:
+    branches: [main]
+  # Publishes what a failed run left out (an expired NPM_TOKEN): every version npm doesn't have yet.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  # Its autorelease labels.
+  issues: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.releases_created }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+
+  publish:
+    needs: release-please
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.released == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
+      # Each package whose version npm doesn't have yet, so a re-run finishes what a failed one started.
+      # 0.0.0 is a new package before its first release.
+      - name: Publish the new versions
+        run: |
+          for directory in packages/*/; do
+            name=$(jq -r .name "$directory/package.json")
+            version=$(jq -r .version "$directory/package.json")
+
+            if [ "$version" = 0.0.0 ] || npm view "$name@$version" version > /dev/null 2>&1; then
+              continue
+            fi
+            npm publish --workspace "$directory"
+          done
+        env:
+          # A granular token that publishes @nativue/* and create-nativue, valid for at most 90 days.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -5,3 +5,5 @@ package-lock.json
 packages/create-nativue/template/app/AGENTS.md
 # Prettier reads __PACKAGE_NAME__ as bold.
 packages/create-nativue/template/package/README.md
+# Written by release-please.
+**/CHANGELOG.md
