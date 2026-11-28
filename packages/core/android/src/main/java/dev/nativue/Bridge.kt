@@ -266,6 +266,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     fun run(bundle: ByteArray) {
         this.bundle = bundle
         errorOverlay.hide()
+        // The new bundle keeps it again if it wants: the old one may have left before hide().
+        keepsSplashScreen = false
 
         evaluate {
             // Here, not in resetNodeTree: that runs on the main thread after the new bundle has started
@@ -400,11 +402,15 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
                     promise.resolve(true)
                 } catch (error: ActivityNotFoundException) {
                     promise.resolve(false)
+                } catch (error: RuntimeException) {
+                    // A protected component (SecurityException), a file:// URL (FileUriExposedException).
+                    promise.reject("ERR_INVALID_ARGUMENT", error.message ?: error.toString())
                 }
             }
         })
         put("setStatusBar") { arguments ->
             val (style, isHidden) = arguments[0] as String to (arguments[1] as Boolean)
+
             mainHandler.post { SystemBars.setStatusBar(activity.window, style, isHidden) }
         }
         put("keepSplashScreen") { arguments -> keepsSplashScreen = arguments[0] as Boolean }

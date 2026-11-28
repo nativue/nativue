@@ -74,6 +74,7 @@ final class Bridge {
 
     func start(rootViewController: RootViewController) {
         let rootView = rootViewController.rootView
+
         self.rootViewController = rootViewController
         self.rootView = rootView
         splashScreen.show()
@@ -150,6 +151,8 @@ final class Bridge {
 
         self.bundle = bundle
         errorOverlay.hide()
+        // The new bundle keeps it again if it wants: the old one may have left before hide().
+        splashScreen.setKept(false, hasRendered: false)
 
         evaluate { [unowned self] in
             // Here, not in resetNodeTree: that runs on the main thread after the new bundle has started
@@ -383,11 +386,13 @@ final class Bridge {
 
         define("setStatusBar") { [unowned self] arguments in
             let (style, hidden) = (string(arguments[0]), arguments[1] as? Bool ?? false)
+
             DispatchQueue.main.async { [unowned self] in rootViewController?.setStatusBar(style: style, hidden: hidden) }
         }
 
         define("keepSplashScreen") { [unowned self] arguments in
             let isKept = arguments[0] as? Bool ?? false
+
             DispatchQueue.main.async { [unowned self] in splashScreen.setKept(isKept, hasRendered: hasRendered) }
         }
 
@@ -500,6 +505,7 @@ final class Bridge {
         #if DEBUG
         Task { @MainActor [unowned self] in
             let details = await symbolicated(details)
+            splashScreen.hide()
             errorOverlay.show(message: message, details: details) { [unowned self] in run(bundle) }
         }
         #endif

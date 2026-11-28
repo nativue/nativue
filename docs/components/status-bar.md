@@ -11,7 +11,8 @@ the top asks for light icons, and the previous screen's come back when it's left
 ```
 
 Without one, the icons follow the screen's color scheme: dark in light mode, light in dark mode.
-With several on screen, the last one mounted wins: a screen's over its layout's.
+With several on focused screens, the one created last wins: a screen's over its layout's, as long as
+the layout's isn't added later (a `v-if` turning true).
 
 ## Props
 

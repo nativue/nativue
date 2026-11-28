@@ -23,7 +23,14 @@ final class SplashScreen {
     }
 
     func hideIfDone(hasRendered: Bool) {
-        guard let window, hasRendered, !isKept else { return }
+        guard hasRendered, !isKept else { return }
+
+        hide()
+    }
+
+    /// Also for an error before the first render: dismissing its overlay would leave the splash screen.
+    func hide() {
+        guard let window else { return }
 
         self.window = nil
         UIView.animate(withDuration: 0.2, animations: { window.alpha = 0 }) { _ in window.isHidden = true }
