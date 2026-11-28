@@ -1,6 +1,6 @@
 {
   "name": "@nativue/icons",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Icon sets for nativue apps, drawn natively by @nativue/svg",
   "keywords": [
     "vue",
