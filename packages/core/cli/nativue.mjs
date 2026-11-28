@@ -291,6 +291,8 @@ async function dev() {
     build: {
       ...config.build,
       lib: false,
+      // As the lib build does: an imported image is a data: URL, which the app loads with no server.
+      assetsInlineLimit: () => true,
       rolldownOptions: {
         input: frameworkPath('src/entry.ts'),
         experimental: { devMode: { lazy: false } },
