@@ -104,7 +104,7 @@ class MapContainerView(
     }
 
     private fun reportMissingProvider(key: String) {
-        if (key == "mapId") sendEvent("registered", mapOf("unsupported" to emptyList<String>(), "missingProvider" to (providerName ?: "")))
+        if (key == "mapId") sendEvent("registered", mapOf("provider" to "", "unsupported" to emptyList<String>(), "missingProvider" to (providerName ?: "")))
     }
 
     private fun string(name: String): String? {
@@ -119,7 +119,10 @@ class MapContainerView(
         when (key) {
             "mapId" -> {
                 register((value as? Number)?.toInt() ?: 0, this)
-                sendEvent("registered", mapOf("unsupported" to provider.unsupportedProps, "missingProvider" to null))
+                sendEvent(
+                    "registered",
+                    mapOf("provider" to providerName, "unsupported" to provider.unsupportedProps, "missingProvider" to null),
+                )
             }
             "changes" -> MapChanges.from(value)?.let(provider::apply)
             "clustering" -> provider.setProp(key, MapClustering.from(value))

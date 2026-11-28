@@ -42,13 +42,14 @@ const store = { latitude: -23.5614, longitude: -46.6559 }
 
 A provider draws the maps. Apple Maps (MapKit, no key) comes with this package and draws them on
 iOS by default. Other providers are packages of their own, so an app only gets the SDKs it installs:
-name the package in `nativue.config.ts`, for each platform it draws on.
+[@nativue/maps-maplibre](../maps-maplibre/README.md) (iOS and Android, no key). Name the package in
+`nativue.config.ts`, for each platform it draws on.
 
 ```ts
 import maps from '@nativue/maps/plugin'
 
 export default defineConfig({
-  plugins: [maps({ provider: { ios: 'apple', android: '<provider package>' } })],
+  plugins: [maps({ provider: { ios: 'apple', android: '@nativue/maps-maplibre' } })],
 })
 ```
 
@@ -59,15 +60,16 @@ provider's own options (a style, a key) go in its own plugin.
 What each provider supports. Using a prop a provider can't do warns in development, and nothing
 else happens:
 
-| Feature                                        | Apple (iOS)                                    |
-| ---------------------------------------------- | ---------------------------------------------- |
-| markers, Vue content, lines, polygons, circles | ✓                                              |
-| `mapType`                                      | ✓                                              |
-| `mapStyle`                                     | —                                              |
-| clustering                                     | ✓, MapKit's: markers whose views overlap       |
-| `clustering.radius`, `clustering.minPoints`    | —                                              |
-| `attributionPosition`                          | — (Apple's "Legal" link is always bottom left) |
-| gestures, compass, user location               | ✓                                              |
+| Feature                                        | Apple (iOS)                                    | [MapLibre](../maps-maplibre/README.md) (iOS, Android) |
+| ---------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
+| key                                            | none                                           | none with OpenFreeMap, the default style              |
+| markers, Vue content, lines, polygons, circles | ✓                                              | ✓                                                     |
+| `mapType`                                      | ✓                                              | — (a satellite style instead)                         |
+| `mapStyle`                                     | —                                              | ✓, any style's URL                                    |
+| clustering                                     | ✓, MapKit's: markers whose views overlap       | ✓                                                     |
+| `clustering.radius`, `clustering.minPoints`    | —                                              | ✓                                                     |
+| `attributionPosition`                          | — (Apple's "Legal" link is always bottom left) | ✓                                                     |
+| gestures, compass, user location               | ✓                                              | ✓                                                     |
 
 ## `<MapView>`
 
@@ -88,7 +90,7 @@ are `{ latitude, longitude }`, as `@nativue/location` gives them.
 
 | Event                                  | Payload                                                                                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `mapReady`                             | when the map has drawn                                                                                          |
+| `mapReady`                             | `{ provider }`, when the map has drawn: `'apple'` or the provider package's name                                |
 | `press`, `longPress`                   | `{ coordinate }`, off markers                                                                                   |
 | `markerPress`                          | `{ id, coordinate }`: the marker's `id` prop                                                                    |
 | `clusterPress`                         | `{ markers, coordinate, preventDefault() }`                                                                     |

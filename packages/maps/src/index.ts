@@ -101,6 +101,8 @@ export interface MapViewMethods {
 }
 
 interface Registration {
+  /** What draws the map: 'apple' or the provider package's name. */
+  provider: string
   /** The props the map provider can't do. */
   unsupported: string[]
   /** The package nativue.config.ts names, when it registered no provider; '' when it names none. */
@@ -164,7 +166,8 @@ export const MapView = defineComponent({
     attributionPosition: String as PropType<AttributionPosition>,
   },
   emits: {
-    mapReady: () => true,
+    /** provider: what draws it, 'apple' or the provider package's name. */
+    mapReady: (_event: { provider: string }) => true,
     press: (_event: MapPressEvent) => true,
     longPress: (_event: MapPressEvent) => true,
     markerPress: (_event: MarkerPressEvent) => true,
@@ -181,6 +184,7 @@ export const MapView = defineComponent({
     // Counts native has no cluster image for yet: the #cluster slot draws them.
     const clusterCounts = ref<number[]>([])
     let markRegistered = () => {}
+    let providerName = ''
     const registered = new Promise<void>((resolve) => (markRegistered = resolve))
 
     // Sent once: a parent rendering a new literal mustn't move the camera back.
@@ -234,14 +238,15 @@ export const MapView = defineComponent({
     })
 
     const eventForwarders = {
-      onRegistered: ({ unsupported, missingProvider }: Registration) => {
+      onRegistered: ({ provider, unsupported, missingProvider }: Registration) => {
+        providerName = provider
         markRegistered()
         if (missingProvider !== null) console.error(missingProviderMessage(missingProvider))
         if (isDevelopment)
           warnUnsupported(usedProps(instance.vnode.props, props.clustering), unsupported)
       },
 
-      onMapready: () => emit('mapReady'),
+      onMapready: () => emit('mapReady', { provider: providerName }),
 
       onMappress: (event: MapPressEvent) => emit('press', event),
 
@@ -499,7 +504,9 @@ function usedProps(
   vnodeProps: Record<string, unknown> | null,
   clustering: boolean | ClusteringOptions | undefined,
 ): string[] {
-  const names = Object.keys(vnodeProps ?? {}).map(camelize)
+  const names = Object.entries(vnodeProps ?? {})
+    .filter(([, value]) => value !== undefined)
+    .map(([name]) => camelize(name))
 
   return [...names, ...usedClusteringOptions(clustering)]
 }

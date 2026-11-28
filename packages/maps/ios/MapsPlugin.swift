@@ -101,6 +101,7 @@ final class MapContainerView: UIView, PluginView {
         case "mapId":
             register(value as? Int ?? 0, self)
             sendEvent("registered", [
+                "provider": isProviderMissing ? "apple" : providerName,
                 "unsupported": provider.unsupportedProps,
                 "missingProvider": isProviderMissing ? providerName as Any : NSNull(),
             ])
