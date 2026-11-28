@@ -54,7 +54,8 @@ fun androidPlugin(name: String, directory: File, nativue: Map<*, *>?): AndroidPl
     val projectPath = ":" + name.removePrefix("@").replace('/', '-')
 
     include(projectPath)
-    project(projectPath).projectDir = File(directory, android["sources"] as String)
+    // The real path: through node_modules links (workspaces), Kotlin's incremental builds lose track of files.
+    project(projectPath).projectDir = File(directory, android["sources"] as String).canonicalFile
 
     return AndroidPlugin(projectPath, android["plugin"] as String)
 }

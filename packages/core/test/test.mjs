@@ -51,6 +51,8 @@ const transfers = []
 const openedSessions = []
 // What @nativue/biometrics was asked to authenticate with.
 const authenticationOptions = []
+// What @nativue/maps' native side was asked, as [name, mapId, ...arguments].
+const mapCalls = []
 // The watches @nativue/location started and stopped, as [name, watchId, options?].
 const locationCalls = []
 const POSITION = {
@@ -229,6 +231,24 @@ globalThis.__native = {
   'plugin:location.stopAllWatches': () => {
     locationCalls.push(['stopAllWatches'])
   },
+  ...Object.fromEntries(
+    ['animateCamera', 'fitToCoordinates'].map((name) => [
+      `pluginAsync:maps.${name}`,
+      (callId, ...callArguments) => {
+        mapCalls.push([name, ...callArguments])
+        resolvesWith(null)(callId)
+      },
+    ]),
+  ),
+  'pluginAsync:maps.getCamera': resolvesWith({
+    center: { latitude: -23.5614, longitude: -46.6559 },
+    zoom: 15,
+    bearing: 30,
+    pitch: 45,
+  }),
+  'plugin:maps.release': (mapId) => mapCalls.push(['release', mapId]),
+  'plugin:maps.hasLocationPermission': () => true,
+  'plugin:maps.releaseAll': () => mapCalls.push(['releaseAll']),
   'pluginAsync:webView.evaluate': (callId, webViewId, script) => {
     webViewCommands.push(['evaluate', webViewId, script])
     resolvesWith(JSON.stringify({ value: 'Vue.js' }))(callId)
@@ -1640,6 +1660,91 @@ assert.equal(locationCalls.filter(([name]) => name === 'startWatching').length, 
 await open('explore')
 await settle()
 assert.deepEqual(locationCalls.at(-1), ['stopWatching', watchId + 1])
+
+// @nativue/maps: the children reach native as changes, only what changed; presses come back with the
+// markers' own ids; a cluster press zooms in; Vue content renders for native to draw.
+assert.deepEqual(mapCalls.shift(), ['releaseAll']) // as the module loaded
+const mapsScreenId = await open('explore/maps')
+await settle()
+const mapId = descendantOfType(mapsScreenId, 'NativueMap')
+const mapProps = () => viewsById[mapId].props
+const { added } = mapProps().changes
+const markers = added.filter(({ kind }) => kind === 'marker')
+assert.equal(markers.length, 404)
+assert.deepEqual(
+  added.filter(({ kind }) => kind !== 'marker').map(({ kind }) => kind),
+  ['polyline', 'polygon', 'circle'],
+)
+assert.equal(mapProps().clustering.radius, 60)
+assert.deepEqual(mapProps().initialCamera.center, { latitude: -23.5614, longitude: -46.6459 })
+const contents = renderedViewIds(mapId).filter(
+  (id) => viewsById[id].type === 'NativueMapMarkerContent',
+)
+assert.equal(contents.length, 3)
+assert.ok(renderedTexts(contents[0]).includes('R$ 120'))
+const priceMarker = markers.find(({ hasContent }) => hasContent)
+assert.deepEqual(priceMarker.anchor, { x: 0.5, y: 1 })
+assert.equal(priceMarker.cluster, false)
+globalThis.__dispatch(mapId, 'registered', {
+  provider: '@nativue/maps-maplibre',
+  unsupported: ['mapType'],
+  missingProvider: null,
+})
+globalThis.__dispatch(mapId, 'mapready')
+await settle()
+// MapLibre draws it: the screen offers styles, not Apple's map types.
+assert.ok(
+  renderedTexts(mapsScreenId).some((text) => text.startsWith('Drawn by @nativue/maps-maplibre')),
+)
+assert.ok(renderedTexts(mapsScreenId).includes('Style'))
+assert.ok(!renderedTexts(mapsScreenId).some((text) => text.startsWith('Type:')))
+assert.equal(mapProps().mapStyle, 'https://tiles.openfreemap.org/styles/liberty')
+globalThis.__dispatch(mapId, 'markerpress', { id: priceMarker.id })
+await settle()
+assert.ok(renderedTexts(mapsScreenId).some((text) => text.startsWith('Marker price-0')))
+// Selecting it renders its content again, and changes nothing native has.
+const renderCount = viewsById[contents[0]].props.renderCount
+assert.ok(renderCount > 1)
+const scattered = markers.filter(({ cluster, hasContent }) => cluster && !hasContent)
+globalThis.__dispatch(mapId, 'clusterpress', {
+  markerIds: [scattered[0].id, scattered[1].id, 'removed'],
+  coordinate: scattered[0].coordinate,
+})
+await settle()
+await settle()
+assert.ok(renderedTexts(mapsScreenId).some((text) => text.startsWith('Cluster of 2')))
+assert.deepEqual(mapCalls.at(-1), [
+  'fitToCoordinates',
+  mapProps().mapId,
+  [scattered[0].coordinate, scattered[1].coordinate],
+  { top: 64, right: 64, bottom: 64, left: 64 },
+  true,
+])
+// The #cluster slot draws the counts native asks for.
+globalThis.__dispatch(mapId, 'clustercounts', { counts: [3, 12] })
+await settle()
+const clusterContents = renderedViewIds(mapId)
+  .map((id) => viewsById[id])
+  .filter((view) => view.type === 'NativueMapMarkerContent' && view.props.clusterCount)
+assert.deepEqual(
+  clusterContents.map((view) => view.props.clusterCount),
+  [3, 12],
+)
+press(pressableContaining('Fly to Paulista', mapsScreenId))
+await settle()
+assert.deepEqual(mapCalls.at(-1), [
+  'animateCamera',
+  mapProps().mapId,
+  { center: { latitude: -23.5614, longitude: -46.6559 }, zoom: 15, bearing: 30, pitch: 45 },
+  1500,
+])
+press(pressableContaining('Clusters on', mapsScreenId))
+await settle()
+assert.equal(mapProps().clustering, null)
+await open('explore')
+await settle()
+await settle()
+assert.deepEqual(mapCalls.at(-1), ['release', mapProps().mapId])
 
 // @nativue/secure-store: saves, reads and deletes through its native side.
 const secureStoreId = await open('explore/secure-store')

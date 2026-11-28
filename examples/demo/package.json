@@ -19,6 +19,8 @@
     "@nativue/icons": "*",
     "@nativue/image-picker": "*",
     "@nativue/location": "*",
+    "@nativue/maps": "*",
+    "@nativue/maps-maplibre": "*",
     "@nativue/notifications": "*",
     "@nativue/network": "*",
     "@nativue/secure-store": "*",
