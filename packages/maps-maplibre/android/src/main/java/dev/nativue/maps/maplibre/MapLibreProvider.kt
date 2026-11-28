@@ -45,6 +45,7 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
@@ -89,6 +90,7 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
     private var followsUserLocation = false
     private var hasReportedReady = false
     private var isDestroyed = false
+    private var selectedMarkerId: String? = null
 
     private val lowMemoryCallbacks = object : ComponentCallbacks2 {
         override fun onConfigurationChanged(configuration: Configuration) {}
@@ -337,7 +339,7 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
 
     private fun addMarkerLayers(style: Style) {
         style.addSource(GeoJsonSource(MARKERS_SOURCE))
-        style.addLayer(markerLayer(MARKERS_LAYER, MARKERS_SOURCE))
+        style.addLayer(markerLayer(MARKERS_LAYER, MARKERS_SOURCE, style))
         addClusteredMarkers(style)
     }
 
@@ -353,7 +355,7 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
         }
         style.addSource(GeoJsonSource(CLUSTERED_MARKERS_SOURCE, options))
 
-        val markers = markerLayer(CLUSTERED_MARKERS_LAYER, CLUSTERED_MARKERS_SOURCE).withFilter(Expression.not(Expression.has(POINT_COUNT)))
+        val markers = markerLayer(CLUSTERED_MARKERS_LAYER, CLUSTERED_MARKERS_SOURCE, style).withFilter(Expression.not(Expression.has(POINT_COUNT)))
         val clusters = SymbolLayer(CLUSTERS_LAYER, CLUSTERED_MARKERS_SOURCE)
             .withFilter(Expression.has(POINT_COUNT))
             .withProperties(
@@ -366,13 +368,57 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
         updateMarkers(style)
     }
 
-    private fun markerLayer(id: String, sourceId: String) = SymbolLayer(id, sourceId).withProperties(
+    /**
+     * The title below the marker, and its subtitle once pressed, as Apple Maps shows them. Labels that
+     * collide hide; markers don't.
+     */
+    private fun markerLayer(id: String, sourceId: String, style: Style) = SymbolLayer(id, sourceId).withProperties(
         PropertyFactory.iconImage(Expression.get(ICON)),
         PropertyFactory.iconOffset(Expression.get(OFFSET)),
         PropertyFactory.iconAllowOverlap(true),
         PropertyFactory.iconIgnorePlacement(true),
         PropertyFactory.symbolSortKey(Expression.get(Z_INDEX)),
+        PropertyFactory.textField(Expression.get(LABEL)),
+        PropertyFactory.textFont(labelFont(style)),
+        PropertyFactory.textSize(LABEL_SIZE),
+        PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+        PropertyFactory.textOffset(Expression.get(LABEL_OFFSET)),
+        PropertyFactory.textColor(0xFF212121.toInt()),
+        PropertyFactory.textHaloColor(0xFFFFFFFF.toInt()),
+        PropertyFactory.textHaloWidth(1.5f),
+        PropertyFactory.textOptional(true),
     )
+
+    /** A font the style's glyphs have: one its own labels use, upright when it has one. */
+    private fun labelFont(style: Style): Array<String> {
+        val fonts = style.layers.filterIsInstance<SymbolLayer>().mapNotNull { it.textFont.value }
+
+        return fonts.firstOrNull { font -> font.any { it.contains("Regular") } } ?: fonts.firstOrNull() ?: arrayOf("Noto Sans Regular")
+    }
+
+    private fun label(marker: MapItem.Marker): String {
+        val lines = if (marker.id == selectedMarkerId) listOf(marker.title, marker.subtitle) else listOf(marker.title)
+
+        return lines.filterNotNull().joinToString("\n")
+    }
+
+    /** Ems below the coordinate: the label starts under the marker's image. */
+    private fun labelOffset(marker: MapItem.Marker, image: Bitmap?): JsonArray {
+        val imageBelowAnchor = (image?.height ?: 0) / density * (1 - marker.anchorY)
+
+        return JsonArray().apply {
+            add(0)
+            add((imageBelowAnchor + 2) / LABEL_SIZE)
+        }
+    }
+
+    /** The pressed marker shows its subtitle too, until another press. */
+    private fun select(markerId: String?) {
+        if (markerId == selectedMarkerId) return
+
+        selectedMarkerId = markerId
+        style?.let(::updateMarkers)
+    }
 
     private fun updateMarkers(style: Style) {
         val (clustered, alone) = markersById.values.partition { clustering != null && it.cluster }
@@ -395,6 +441,8 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
             addStringProperty(ICON, name)
             addProperty(OFFSET, offset)
             addNumberProperty(Z_INDEX, marker.zIndex)
+            addStringProperty(LABEL, label(marker))
+            addProperty(LABEL_OFFSET, labelOffset(marker, image))
         }
     }
 
@@ -466,9 +514,15 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
         val feature = map.queryRenderedFeatures(point, MARKERS_LAYER, CLUSTERED_MARKERS_LAYER, CLUSTERS_LAYER).firstOrNull()
 
         when {
-            feature == null -> events.press(coordinate(coordinate))
+            feature == null -> {
+                select(null)
+                events.press(coordinate(coordinate))
+            }
             feature.hasProperty(POINT_COUNT) -> pressedCluster(feature)
-            else -> feature.getStringProperty(ID)?.let(events::markerPress)
+            else -> feature.getStringProperty(ID)?.let { id ->
+                select(id)
+                events.markerPress(id)
+            }
         }
 
         return true
@@ -605,6 +659,9 @@ class MapLibreProvider(context: Context) : MapProvider, DefaultLifecycleObserver
         const val ID = "id"
         const val ICON = "icon"
         const val OFFSET = "offset"
+        const val LABEL = "label"
+        const val LABEL_OFFSET = "labelOffset"
+        const val LABEL_SIZE = 12f
         const val Z_INDEX = "zIndex"
         const val DEFAULT_PIN_COLOR = 0xFF10B39B.toInt()
         const val DEFAULT_LINE_COLOR = 0xFF007AFF.toInt()

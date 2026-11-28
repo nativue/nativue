@@ -61,6 +61,8 @@ instead).
 
 - **Clusters:** the GeoJSON source's own, so `clustering.radius` and `clustering.minPoints` work.
 - **Markers:** symbols. Vue content and images are anchored at their `anchor`.
+- **Titles:** `title` shows below the marker, and `subtitle` too once the marker is pressed, as on
+  Apple Maps. They use a font from the style's own labels; labels that collide hide, the markers don't.
 - **Circles:** polygons of 64 points.
 - **Styles:** changing `mapStyle` keeps every marker and shape.
 

@@ -32,6 +32,8 @@ final class MapLibreProvider: NSObject, MapProvider, MLNMapViewDelegate, UIGestu
     private var showsUserLocation = false
     private var followsUserLocation = false
     private var hasReportedReady = false
+    private var selectedMarkerId: String?
+    private static let labelSize = 12.0
 
     override init() {
         mapView = LayoutReportingMapView(frame: .zero, styleURL: Self.styleURL(nil))
@@ -207,7 +209,40 @@ final class MapLibreProvider: NSObject, MapProvider, MLNMapViewDelegate, UIGestu
         layer.symbolSortKey = NSExpression(forKeyPath: "zIndex")
         allowOverlap(layer)
 
+        // The title below the marker, and its subtitle once pressed, as Apple Maps shows them. Labels that
+        // collide hide; markers don't.
+        layer.text = NSExpression(forKeyPath: "label")
+        layer.textFontNames = NSExpression(forConstantValue: labelFont(in: mapView.style))
+        layer.textFontSize = NSExpression(forConstantValue: Self.labelSize)
+        layer.textAnchor = NSExpression(forConstantValue: "top")
+        layer.textOffset = NSExpression(forKeyPath: "labelOffset")
+        layer.textColor = NSExpression(forConstantValue: UIColor(white: 0.13, alpha: 1))
+        layer.textHaloColor = NSExpression(forConstantValue: UIColor.white)
+        layer.textHaloWidth = NSExpression(forConstantValue: 1.5)
+        layer.textOptional = NSExpression(forConstantValue: true)
+
         return layer
+    }
+
+    /// A font the style's glyphs have: one its own labels use, upright when it has one.
+    private func labelFont(in style: MLNStyle?) -> [String] {
+        let fonts = (style?.layers ?? []).compactMap { ($0 as? MLNSymbolStyleLayer)?.textFontNames?.constantValue as? [String] }
+
+        return fonts.first { $0.contains { $0.contains("Regular") } } ?? fonts.first ?? ["Noto Sans Regular"]
+    }
+
+    private func label(for marker: MapMarker) -> String {
+        let lines = marker.id == selectedMarkerId ? [marker.title, marker.subtitle] : [marker.title]
+
+        return lines.compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// Ems below the coordinate: the label starts under the marker's image.
+    private func labelOffset(for marker: MapMarker) -> [Double] {
+        let image = marker.hasContent ? contentImagesByMarkerId[marker.id] : marker.image.flatMap { loadedImagesBySource[$0] }
+        let imageBelowAnchor = (image?.size.height ?? 0) * (1 - marker.anchor.y)
+
+        return [0, (imageBelowAnchor + 2) / Self.labelSize]
     }
 
     private func allowOverlap(_ layer: MLNSymbolStyleLayer) {
@@ -226,7 +261,13 @@ final class MapLibreProvider: NSObject, MapProvider, MLNMapViewDelegate, UIGestu
 
             let feature = MLNPointFeature()
             feature.coordinate = marker.coordinate
-            feature.attributes = ["id": marker.id, "image": name, "zIndex": marker.zIndex]
+            feature.attributes = [
+                "id": marker.id,
+                "image": name,
+                "zIndex": marker.zIndex,
+                "label": label(for: marker),
+                "labelOffset": labelOffset(for: marker),
+            ]
             if clusters && marker.cluster { clustered.append(feature) } else { free.append(feature) }
         }
 
@@ -518,10 +559,13 @@ final class MapLibreProvider: NSObject, MapProvider, MLNMapViewDelegate, UIGestu
                 return pressCluster(cluster)
             }
             if let id = features.lazy.compactMap({ $0.attribute(forKey: "id") as? String }).first {
+                select(id)
+
                 return events.markerPress(id: id)
             }
         }
 
+        select(nil)
         events.press(at: mapView.convert(point, toCoordinateFrom: mapView))
     }
 
@@ -531,6 +575,14 @@ final class MapLibreProvider: NSObject, MapProvider, MLNMapViewDelegate, UIGestu
         let leaves = source.leaves(of: cluster, offset: 0, limit: UInt.max)
         let ids = leaves.compactMap { $0.attribute(forKey: "id") as? String }
         events.clusterPress(markerIds: ids, coordinate: cluster.coordinate)
+    }
+
+    /// The pressed marker shows its subtitle too, until another press.
+    private func select(_ markerId: String?) {
+        guard markerId != selectedMarkerId else { return }
+
+        selectedMarkerId = markerId
+        if let style = mapView.style { updateMarkers(in: style) }
     }
 
     @objc private func longPressed(_ recognizer: UILongPressGestureRecognizer) {
