@@ -117,6 +117,9 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   `@nativue/secure-store` (secrets: `SecureStore.setItem(key, value)`, `getItem`, `deleteItem`),
   `@nativue/file-system` (`FileSystem.readText`/`writeText`/`download`/`upload` with `file://` URIs from
   `Paths.document` and `Paths.cache`),
+  `@nativue/device` (`Device.appVersion`, `buildNumber`, `applicationId`, `manufacturer`, `model`, `isEmulator`),
+  `@nativue/localization` (`Localization.get()`: `{ locales: [{ languageTag, languageCode, regionCode }], region, timeZone, uses24HourClock }`),
+  `@nativue/crypto` (`Crypto.randomUUID()`, `Crypto.sha256(text)` as hex, both sync),
   `@nativue/network` (`useNetworkState()`: `{ isConnected, isInternetReachable, type, isExpensive }`, live),
   `@nativue/share` (`Share.share({ text, url, files })` opens the system's share sheet),
   `@nativue/auth-session` (OAuth: `AuthSession.open(url, 'myapp://oauth')` with `createPKCE()`; keep tokens in secure-store),

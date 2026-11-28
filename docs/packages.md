@@ -8,9 +8,12 @@
 | [`@nativue/auth-session`](../packages/auth-session/README.md)   | OAuth sign-in (with PKCE) in the system's secure browser                     |
 | [`@nativue/biometrics`](../packages/biometrics/README.md)       | Face ID, Touch ID and fingerprint                                            |
 | [`@nativue/clipboard`](../packages/clipboard/README.md)         | copying text to the clipboard                                                |
+| [`@nativue/crypto`](../packages/crypto/README.md)               | UUIDs and SHA-256 hashes, computed natively                                  |
+| [`@nativue/device`](../packages/device/README.md)               | the app's version and build, and the device's model                          |
 | [`@nativue/file-system`](../packages/file-system/README.md)     | read, write, download and upload files                                       |
 | [`@nativue/haptics`](../packages/haptics/README.md)             | haptic feedback                                                              |
 | [`@nativue/image-picker`](../packages/image-picker/README.md)   | photos and videos from the library or the camera                             |
+| [`@nativue/localization`](../packages/localization/README.md)   | the user's languages, region, time zone and clock setting                    |
 | [`@nativue/location`](../packages/location/README.md)           | the device's location: now, last known, or as it moves                       |
 | [`@nativue/maps`](../packages/maps/README.md)                   | maps with markers, lines, shapes and clusters, on Apple Maps or MapLibre     |
 | [`@nativue/maps-maplibre`](../packages/maps-maplibre/README.md) | MapLibre as the maps' provider, on iOS and Android, with no key              |

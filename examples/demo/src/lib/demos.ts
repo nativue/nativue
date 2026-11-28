@@ -22,6 +22,7 @@ import {
   PaletteIcon,
   ScanFaceIcon,
   Share2Icon,
+  SmartphoneIcon,
   SparklesIcon,
   SquareTerminalIcon,
   VibrateIcon,
@@ -165,6 +166,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Copy text, with native code: @nativue/clipboard',
         icon: ClipboardCopyIcon,
         tint: colors.purple,
+      },
+      {
+        href: '/explore/device',
+        title: 'Device',
+        subtitle: 'Version, model, locale, UUIDs and hashes: @nativue/device, localization, crypto',
+        icon: SmartphoneIcon,
+        tint: colors.blue,
       },
       {
         href: '/explore/file-system',

@@ -1,0 +1,51 @@
+{
+  "name": "@nativue/crypto",
+  "version": "0.1.0",
+  "description": "UUIDs and SHA-256 hashes, computed natively",
+  "keywords": [
+    "vue",
+    "native",
+    "crypto",
+    "uuid",
+    "sha256",
+    "hash",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/crypto"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.14.0"
+  },
+  "nativue": {
+    "ios": {
+      "sources": "ios",
+      "plugin": "CryptoPlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.crypto.CryptoPlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle.kts",
+    "android/src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

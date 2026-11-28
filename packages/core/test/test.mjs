@@ -161,6 +161,22 @@ globalThis.__native = {
   'plugin:fileSystem.cancel': () => null,
   'plugin:fileSystem.cancelAll': () => null,
   'pluginAsync:fileSystem.discardDownload': resolvesWith(null),
+  'plugin:device.info': () => ({
+    appVersion: '1.2.0',
+    buildNumber: '12',
+    applicationId: 'dev.nativue.app',
+    manufacturer: 'Apple',
+    model: 'iPhone17,1',
+    isEmulator: true,
+  }),
+  'plugin:localization.get': () => ({
+    locales: [{ languageTag: 'pt-BR', languageCode: 'pt', regionCode: 'BR' }],
+    region: 'BR',
+    timeZone: 'America/Sao_Paulo',
+    uses24HourClock: true,
+  }),
+  'plugin:crypto.randomUUID': () => '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+  'plugin:crypto.sha256': (text) => `sha256(${text})`,
   'pluginAsync:network.getState': resolvesWith({
     isConnected: true,
     isInternetReachable: true,
@@ -1523,6 +1539,16 @@ assert.deepEqual(transfers, [
   ['download', 'https://picsum.photos/id/1018/3000/2000', 'file:///app/Caches/photo.jpg'],
 ])
 assert.ok(renderedTexts(fileSystemId).includes('200: 2 KB saved'))
+
+// @nativue/device, localization and crypto: their sync native functions.
+const deviceId = await open('explore/device')
+const deviceTexts = renderedTexts(deviceId)
+assert.ok(deviceTexts.includes('1.2.0 (12)'))
+assert.ok(deviceTexts.includes('Apple iPhone17,1'))
+assert.ok(deviceTexts.includes('pt-BR'))
+assert.ok(deviceTexts.some((text) => text.includes('America/Sao_Paulo')))
+assert.ok(deviceTexts.includes('1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'))
+assert.ok(deviceTexts.includes('SHA-256: sha256(nativue)'))
 
 // @nativue/network: the state as read, then as it changes.
 const networkId = await open('explore/network')

@@ -83,9 +83,12 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`@nativue/auth-session`](packages/auth-session)   | OAuth sign-in in the secure browser             |
 | [`@nativue/biometrics`](packages/biometrics)       | Face ID, Touch ID and fingerprint               |
 | [`@nativue/clipboard`](packages/clipboard)         | copying text to the clipboard                   |
+| [`@nativue/crypto`](packages/crypto)               | UUIDs and SHA-256 hashes                        |
+| [`@nativue/device`](packages/device)               | the app's version and the device's model        |
 | [`@nativue/file-system`](packages/file-system)     | read, write, download and upload files          |
 | [`@nativue/haptics`](packages/haptics)             | haptic feedback                                 |
 | [`@nativue/image-picker`](packages/image-picker)   | photos and videos from the library or camera    |
+| [`@nativue/localization`](packages/localization)   | languages, region, time zone and clock          |
 | [`@nativue/location`](packages/location)           | the device's location, now or as it moves       |
 | [`@nativue/maps`](packages/maps)                   | maps, markers, shapes and clusters              |
 | [`@nativue/maps-maplibre`](packages/maps-maplibre) | MapLibre maps, with no key                      |
