@@ -32,7 +32,8 @@ globalThis.__asyncFunctionFinished = (callId, value, errorMessage, errorCode) =>
   else call.reject(new NativeError(errorMessage, errorCode ?? undefined))
 }
 
-function asyncCaller(nativeFunction: (...args: unknown[]) => unknown) {
+/** A Promise for a native function that takes a call id first and settles it with __asyncFunctionFinished. */
+export function asyncCaller(nativeFunction: (...args: unknown[]) => unknown) {
   return (...args: unknown[]) =>
     new Promise((resolve, reject) => {
       const callId = nextCallId++

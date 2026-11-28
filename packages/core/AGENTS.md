@@ -54,7 +54,10 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   don't inherit them from their parents.
 - Pressed and focused states: `pressed-style` on `Pressable`, `focused-style` on `TextInput`.
 - Dark mode: `useColorScheme()` (from `vue`) gives `'light'` or `'dark'`, live.
-- Platform: `Platform.OS` is `'ios'` or `'android'`; `Platform.select({ ios, android })`.
+- Platform: `Platform.OS` is `'ios'` or `'android'`; `Platform.Version` is iOS's version (`'18.2'`)
+  or Android's API level (`35`); `Platform.select({ ios, android })`.
+- Status bar: `<StatusBar style="light" />` (light icons, for dark backgrounds) or `:hidden="true"`
+  applies while its screen is focused; without one, the icons follow the color scheme.
 - If the app uses `@nativue/tailwind` (see `nativue.config.ts`), Tailwind classes work in `class`,
   with the `active:`, `focus:`, `disabled:`, `dark:`, `ios:` and `android:` variants.
 
@@ -83,7 +86,12 @@ Import navigation from `@nativue/core/router`:
 Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `LayoutAnimation`,
 `Platform`, `AsyncStorage`, `Keyboard`, `Dimensions`, `useWindowDimensions`, `useColorScheme`,
 `AccessibilityInfo`, `requireNativeFunction`, `addNativeListener`, `onOpenURL`, `AppState`,
-`NativeError`, `usePermission`, `openSettings`.
+`NativeError`, `usePermission`, `openSettings`, `Linking`, `SplashScreen`.
+
+- `Linking.openURL(url)` opens a link in the app that handles it (`https:`, `tel:`, `mailto:`,
+  `https://wa.me/…`); it rejects with `ERR_UNAVAILABLE` when no app does.
+- `SplashScreen.preventAutoHide()` in `src/app.ts` or the root layout keeps the splash screen until
+  `SplashScreen.hide()`: call `hide()` even when loading fails.
 
 - Native events: `addNativeListener('camera.captured', (payload) => ...)` returns a subscription;
   in a component it's removed on unmount. `addNativeListener('app.state', (state) => ...)` and

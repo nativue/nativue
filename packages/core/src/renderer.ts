@@ -23,6 +23,7 @@ import { Appearance } from './appearance'
 import { COLOR_PROPERTIES, processColor } from './colors'
 import { FlatListComponent, ImageBackground, Pressable, Swipeable } from './components'
 import { processBackgroundImage } from './gradients'
+import { StatusBar } from './status-bar'
 import type { LayoutAnimationConfig, Style } from './types'
 export * from '@vue/runtime-core'
 export { AccessibilityInfo } from './accessibility'
@@ -44,6 +45,9 @@ export { addNativeListener, AppState, onOpenURL } from './native-events'
 export type { AppStateStatus, NativeSubscription } from './native-events'
 export { openSettings, usePermission } from './permissions'
 export type { PermissionResponse, PermissionResponseWith } from './permissions'
+export { Linking } from './linking'
+export { SplashScreen } from './splash-screen'
+export { StatusBar, type StatusBarStyle } from './status-bar'
 export { AsyncStorage } from './storage'
 export type * from './types'
 
@@ -708,6 +712,7 @@ export function createApp(rootComponent: Component) {
   app.component('FlatList', FlatListComponent)
   app.component('Swipeable', Swipeable)
   app.component('ImageBackground', ImageBackground)
+  app.component('StatusBar', StatusBar)
 
   return Object.assign(app, { mount: () => mountOnContainer(rootNode) })
 }

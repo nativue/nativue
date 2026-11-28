@@ -49,6 +49,8 @@ final class Bridge {
 
     // Only touched on the main thread.
     var rootView: RootView!
+    private weak var rootViewController: RootViewController?
+    private let splashScreen = SplashScreen()
     private var gestureReportersByNodeId: [Int: GestureReporter] = [:]
     private let animatedGraph = AnimatedGraph()
     var nodesById: [Int: NativeNode] = [:]
@@ -70,8 +72,11 @@ final class Bridge {
         pluginRegistry = PluginRegistry(plugins: plugins)
     }
 
-    func start(rootView: RootView) {
+    func start(rootViewController: RootViewController) {
+        let rootView = rootViewController.rootView
+        self.rootViewController = rootViewController
         self.rootView = rootView
+        splashScreen.show()
         rootView.onLayoutSubviews = { [unowned self] in layout() }
         NativeNode.onLayoutCalculated = { [unowned self] in reportLayoutChanges() }
         NativeNode.isDrivenByAnimated = { [unowned self] view in animatedGraph.drives(view) }
@@ -182,6 +187,7 @@ final class Bridge {
             DispatchQueue.main.async { [unowned self] in
                 apply(operations, animatedWith: layoutAnimation)
                 requestLayout()
+                splashScreen.hideIfDone(hasRendered: hasRendered)
             }
         }
     }
@@ -195,6 +201,8 @@ final class Bridge {
             layout()
         }
     }
+
+    private var hasRendered: Bool { !rootView.subviews.isEmpty }
 
     func layout() {
         nodesById[0]?.calculateLayout(width: rootView.bounds.width, height: rootView.bounds.height)
@@ -357,6 +365,31 @@ final class Bridge {
         }
 
         defineGetter("platform") { _ in "ios" }
+
+        defineGetter("platformVersion") { _ in systemVersion }
+
+        define("openURL") { [unowned self] arguments in
+            let (callId, owner) = (int(arguments[0]), runtime)
+            let url = URL(string: string(arguments[1]))
+
+            DispatchQueue.main.async { [unowned self] in
+                guard let url else { return finishAsyncFunction(callId, owner: owner, value: false, error: nil) }
+
+                UIApplication.shared.open(url) { [unowned self] opened in
+                    finishAsyncFunction(callId, owner: owner, value: opened, error: nil)
+                }
+            }
+        }
+
+        define("setStatusBar") { [unowned self] arguments in
+            let (style, hidden) = (string(arguments[0]), arguments[1] as? Bool ?? false)
+            DispatchQueue.main.async { [unowned self] in rootViewController?.setStatusBar(style: style, hidden: hidden) }
+        }
+
+        define("keepSplashScreen") { [unowned self] arguments in
+            let isKept = arguments[0] as? Bool ?? false
+            DispatchQueue.main.async { [unowned self] in splashScreen.setKept(isKept, hasRendered: hasRendered) }
+        }
 
         defineGetter("accessibilityInfo") { [unowned self] _ in accessibilityStatus.dictionary }
 
@@ -1100,6 +1133,14 @@ final class Bridge {
 }
 
 // JS numbers arrive as NSNumber doubles; a missing or mistyped argument reads as 0 or "".
+
+/// UIDevice's systemVersion ("18.2", "17.4.1"), readable off the main thread.
+private let systemVersion: String = {
+    let version = ProcessInfo.processInfo.operatingSystemVersion
+    let parts = [version.majorVersion, version.minorVersion] + (version.patchVersion > 0 ? [version.patchVersion] : [])
+
+    return parts.map(String.init).joined(separator: ".")
+}()
 
 private func int(_ argument: Any) -> Int {
     (argument as? NSNumber)?.intValue ?? 0

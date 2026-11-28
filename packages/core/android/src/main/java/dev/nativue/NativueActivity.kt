@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.EditText
 import android.window.OnBackInvokedCallback
@@ -44,14 +43,13 @@ open class NativueActivity : FragmentActivity() {
 
     /**
      * The splash screen leaves on the window's first frame, which would be empty until JS renders: skip
-     * frames until the first screen (or the error overlay, added next to the root view) is in.
+     * frames until the first screen is in, and while JS keeps it (SplashScreen.preventAutoHide()), unless
+     * there's an error to show.
      */
     private fun keepSplashScreenUntilFirstRender(rootView: RootView) {
-        val content = rootView.parent as ViewGroup
-
         rootView.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (rootView.childCount == 0 && content.childCount == 1) return false
+                if ((rootView.childCount == 0 || bridge.keepsSplashScreen) && !bridge.showsError) return false
 
                 rootView.viewTreeObserver.removeOnPreDrawListener(this)
 

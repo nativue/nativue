@@ -5,6 +5,8 @@ import android.os.Build
 import android.view.Window
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /** The status and navigation bars: transparent, over the screens, with icons that contrast with them. */
 @Suppress("DEPRECATION") // the APIs older Android versions need
@@ -27,11 +29,31 @@ object SystemBars {
         }
     }
 
-    /** Dark icons on light screens, light icons on dark ones. */
+    /** <StatusBar>'s style: "light" (light icons), "dark", or "auto", which follows the theme. */
+    private var statusBarStyle = "auto"
+
+    /** Dark icons on light screens, light icons on dark ones, unless <StatusBar> picked the status bar's. */
     fun setLight(window: Window, isLight: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = isLight
+        controller.isAppearanceLightStatusBars = when (statusBarStyle) {
+            "light" -> false
+            "dark" -> true
+            else -> isLight
+        }
         controller.isAppearanceLightNavigationBars = isLight
+    }
+
+    fun setStatusBar(window: Window, style: String, isHidden: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+
+        statusBarStyle = style
+        setLight(window, !ThemeColors.isDark)
+        if (isHidden) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
     }
 
     private const val NAVIGATION_BAR_SCRIM = 0x80000000.toInt()

@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
  */
 class ErrorOverlay(private val activity: Activity) {
     private var overlay: ViewGroup? = null
+    val isShown get() = overlay != null
 
     fun show(message: String, details: String, onReload: () -> Unit) {
         if (overlay != null) return

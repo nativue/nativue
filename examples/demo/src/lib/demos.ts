@@ -22,6 +22,7 @@ import {
   PaletteIcon,
   ScanFaceIcon,
   Share2Icon,
+  SmartphoneIcon,
   SparklesIcon,
   SquareTerminalIcon,
   VibrateIcon,
@@ -111,6 +112,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'fetch, AsyncStorage and timers',
         icon: DatabaseIcon,
         tint: colors.teal,
+      },
+      {
+        href: '/explore/system',
+        title: 'System',
+        subtitle: 'Links, the status bar and the system version',
+        icon: SmartphoneIcon,
+        tint: colors.blue,
       },
       {
         href: '/explore/errors',

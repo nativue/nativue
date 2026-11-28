@@ -12,9 +12,11 @@ const colorSchemeRef = shallowRef(colorScheme)
 const windowSizeRef = shallowRef<WindowSize>(__native.windowSize())
 
 //   Platform.OS === 'ios'
+//   Platform.Version   '18.2' on iOS, the API level (35) on Android
 //   Platform.select({ ios: 17, android: 16 })
 export const Platform = {
   OS: __native.platform(),
+  Version: __native.platformVersion(),
 
   select<Value>(values: { ios?: Value; android?: Value; default?: Value }): Value | undefined {
     return values[Platform.OS] ?? values.default

@@ -3,6 +3,7 @@
 import type { DefineComponent } from '@vue/runtime-core'
 import type { AnimatedEvent } from './animated'
 import type { FlatList, ImageBackground, Pressable, Swipeable } from './components'
+import type { StatusBar } from './status-bar'
 import type { LayoutEvent, PanEvent, PinchEvent, RotateEvent, ScrollEvent, Style } from './types'
 
 type NativeComponent<Props = {}> = DefineComponent<
@@ -97,5 +98,6 @@ declare module '@vue/runtime-core' {
     FlatList: typeof FlatList
     Swipeable: typeof Swipeable
     ImageBackground: typeof ImageBackground
+    StatusBar: typeof StatusBar
   }
 }

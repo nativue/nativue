@@ -133,10 +133,18 @@ export interface NativeModule {
   reportError(message: string, details: string): void
   windowSize(): { width: number; height: number }
   platform(): 'ios' | 'android'
+  /** iOS: the system's version ('18.2'); Android: its API level (35). */
+  platformVersion(): string | number
   colorScheme(): 'light' | 'dark'
   appState(): 'active' | 'background'
   /** false: the device has no settings page for the app (Android; iOS always has one). */
   openSettings(): boolean
+  /** (callId, url): settles with whether an app opened it, through __asyncFunctionFinished. */
+  openURL(callId: number, url: string): void
+  /** style 'auto' follows the screen's color scheme; 'light' is light icons, for dark backgrounds. */
+  setStatusBar(style: 'auto' | 'light' | 'dark', hidden: boolean): void
+  /** true: the splash screen stays after the first render, until it's called with false. */
+  keepSplashScreen(keep: boolean): void
   /** Development: the navigation saveNavigation kept, which outlives the JavaScript runtime. */
   savedNavigation(): string | null
   saveNavigation(routes: string): void
