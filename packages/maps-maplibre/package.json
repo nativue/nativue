@@ -1,0 +1,65 @@
+{
+  "name": "@nativue/maps-maplibre",
+  "version": "0.1.0",
+  "description": "MapLibre Native as the map provider of @nativue/maps, on iOS and Android, with no key",
+  "keywords": [
+    "vue",
+    "native",
+    "maps",
+    "maplibre",
+    "openstreetmap",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/maps-maplibre"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    "./plugin": {
+      "types": "./plugin.d.mts",
+      "default": "./plugin.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node test/plugin.test.mjs"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.20.0",
+    "@nativue/maps": ">=0.1.0"
+  },
+  "nativue": {
+    "plugin": "./plugin.mjs",
+    "ios": {
+      "sources": "ios",
+      "plugin": "MapLibrePlugin",
+      "dependencies": [
+        {
+          "url": "https://github.com/maplibre/maplibre-gl-native-distribution",
+          "from": "6.31.0",
+          "products": [
+            "MapLibre"
+          ]
+        }
+      ]
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.maps.maplibre.MapLibrePlugin"
+    }
+  },
+  "files": [
+    "ios",
+    "android/build.gradle.kts",
+    "android/src",
+    "plugin.mjs",
+    "plugin.d.mts"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

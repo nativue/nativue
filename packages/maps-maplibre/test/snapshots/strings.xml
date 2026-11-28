@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nativue_maps_provider">\@nativue/maps-maplibre</string>
+    <string name="nativue_maplibre_style">https://tiles.openfreemap.org/styles/liberty</string>
+    <string name="app_name">Maps</string>
+</resources>

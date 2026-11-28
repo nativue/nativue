@@ -17,6 +17,7 @@ import {
   KeyRoundIcon,
   ListChecksIcon,
   LogInIcon,
+  MapIcon,
   MapPinIcon,
   PaletteIcon,
   ScanFaceIcon,
@@ -185,6 +186,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Where the device is, and as it moves: @nativue/location',
         icon: MapPinIcon,
         tint: colors.red,
+      },
+      {
+        href: '/explore/maps',
+        title: 'Maps',
+        subtitle: 'Markers, shapes, clusters and the camera: @nativue/maps',
+        icon: MapIcon,
+        tint: colors.green,
       },
       {
         href: '/explore/network',

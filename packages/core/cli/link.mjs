@@ -62,7 +62,11 @@ export function nativuePackages(appDirectory) {
     const manifest = directory && readJson(join(directory, 'package.json'))
     const isForNativue = manifest?.nativue || manifest?.peerDependencies?.['@nativue/core']
 
-    if (manifest?.nativue) found.push({ name, directory, nativue: manifest.nativue })
+    if (manifest?.nativue) {
+      const requires = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies })
+
+      found.push({ name, directory, nativue: manifest.nativue, requires })
+    }
     if (isForNativue) {
       Object.keys(manifest.dependencies ?? {}).forEach((dependency) =>
         pending.push([dependency, directory]),
@@ -76,19 +80,17 @@ export function nativuePackages(appDirectory) {
 }
 
 function iosPlugins(appDirectory) {
-  return nativuePackages(appDirectory).flatMap(({ name, directory, nativue }) => {
-    const ios = nativue.ios
-    if (!ios) return []
+  const packages = nativuePackages(appDirectory).filter(({ nativue }) => nativue.ios)
+  const linkedNames = new Set(packages.map(({ name }) => name))
 
-    return [
-      {
-        module: moduleName(name),
-        sources: join(directory, ios.sources),
-        plugin: ios.plugin,
-        dependencies: ios.dependencies ?? [],
-      },
-    ]
-  })
+  return packages.map(({ name, directory, nativue, requires }) => ({
+    module: moduleName(name),
+    sources: join(directory, nativue.ios.sources),
+    plugin: nativue.ios.plugin,
+    dependencies: nativue.ios.dependencies ?? [],
+    // Linked packages it depends on (a map provider on @nativue/maps): their modules, to import.
+    modules: requires.filter((required) => linkedNames.has(required)).map(moduleName),
+  }))
 }
 
 /** native/<name>/ios: module App<Name> (not <Name>, which could hide a system module like Photos). */
@@ -140,11 +142,13 @@ function swiftPackages(plugins) {
 
 function packageManifest(plugins, corePath) {
   const nativue = '.product(name: "Nativue", package: "core")'
-  const pluginTargets = plugins.map(({ module, dependencies }) => {
+  const pluginTargets = plugins.map(({ module, dependencies, modules = [] }) => {
     const products = dependencies.flatMap(({ url, products }) =>
       products.map((product) => `.product(name: "${product}", package: "${packageIdentity(url)}")`),
     )
-    const targetDependencies = [nativue, ...products].join(', ')
+    const targetDependencies = [nativue, ...modules.map((name) => `"${name}"`), ...products].join(
+      ', ',
+    )
 
     return `        .target(name: "${module}", dependencies: [${targetDependencies}], path: "Sources/${module}"),\n`
   })

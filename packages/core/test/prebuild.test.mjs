@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { iosPluginFiles } from '../cli/link.mjs'
 import { resolvePlugins } from '../cli/plugins.mjs'
 import { linkNativePackages, prebuild } from '../cli/prebuild.mjs'
 
@@ -858,6 +859,35 @@ try {
       assert.deepStrictEqual(await resolvePlugins(appDirectory), [{ name: 'nativue-svg' }])
     },
   )
+  test("a package's Swift target depends on the linked packages it requires", (appDirectory) => {
+    const writePackage = (name, manifest) => {
+      const directory = join(appDirectory, 'node_modules', name)
+
+      mkdirSync(join(directory, 'ios'), { recursive: true })
+      writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, ...manifest }))
+    }
+
+    writeFileSync(
+      join(appDirectory, 'package.json'),
+      JSON.stringify({ dependencies: { '@nativue/maps': '*', '@nativue/maps-maplibre': '*' } }),
+    )
+    writePackage('@nativue/maps', { nativue: { ios: { sources: 'ios', plugin: 'MapsPlugin' } } })
+    writePackage('@nativue/maps-maplibre', {
+      peerDependencies: { '@nativue/core': '*', '@nativue/maps': '*' },
+      nativue: { ios: { sources: 'ios', plugin: 'MapLibrePlugin' } },
+    })
+
+    const manifest = iosPluginFiles(appDirectory, CORE_DIRECTORY)['NativuePlugins/Package.swift']
+
+    assert.match(
+      manifest,
+      /\.target\(name: "NativueMapsMaplibre", dependencies: \[\.product\(name: "Nativue", package: "core"\), "NativueMaps"\]/,
+    )
+    assert.match(
+      manifest,
+      /\.target\(name: "NativueMaps", dependencies: \[\.product\(name: "Nativue", package: "core"\)\]/,
+    )
+  })
 } finally {
   appDirectories.forEach((directory) => rmSync(directory, { recursive: true, force: true }))
 }

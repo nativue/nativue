@@ -88,6 +88,7 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`@nativue/image-picker`](packages/image-picker)   | photos and videos from the library or camera    |
 | [`@nativue/location`](packages/location)           | the device's location, now or as it moves       |
 | [`@nativue/maps`](packages/maps)                   | maps, markers, shapes and clusters              |
+| [`@nativue/maps-maplibre`](packages/maps-maplibre) | MapLibre maps, with no key                      |
 | [`@nativue/network`](packages/network)             | online or offline, live                         |
 | [`@nativue/notifications`](packages/notifications) | local notifications                             |
 | [`@nativue/secure-store`](packages/secure-store)   | secrets in the Keychain and the Keystore        |
