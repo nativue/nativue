@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import Nativue
-import Security
 
 /// Crypto (src/index.ts).
 public final class CryptoPlugin: NativuePlugin {
@@ -24,8 +23,8 @@ public final class CryptoPlugin: NativuePlugin {
 
     /// RFC 9562: 48 bits of Unix time in milliseconds, the version and variant bits, the rest random.
     private static func uuidVersion7() -> UUID {
-        var bytes = [UInt8](repeating: 0, count: 16)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        // A version 4 UUID's bytes are already from the secure random generator.
+        var bytes = withUnsafeBytes(of: UUID().uuid) { Array($0) }
         let milliseconds = UInt64(Date().timeIntervalSince1970 * 1000)
 
         for index in 0..<6 {

@@ -18,6 +18,7 @@ export const Crypto = {
   /** A UUID, lowercase, from the system's secure random generator. */
   randomUUID(options: RandomUUIDOptions = {}): string {
     const version = options.version ?? 4
+
     if (version !== 4 && version !== 7) throw new TypeError('Crypto.randomUUID: version is 4 or 7')
 
     return randomUUID(version)

@@ -9,7 +9,10 @@ export interface DeviceInfo {
   applicationId: string
   /** 'Apple', 'Google', 'samsung'... */
   manufacturer: string
-  /** iOS: the model's identifier ('iPhone17,1'), the simulated one's in the simulator. Android: 'Pixel 9'. */
+  /**
+   * iOS: the model's identifier ('iPhone17,1'), the simulated one's in the simulator. Android: the model
+   * the manufacturer sets ('Pixel 9', 'SM-S928B'), often a code rather than the marketing name.
+   */
   model: string
   /** The simulator or an emulator. */
   isEmulator: boolean

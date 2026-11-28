@@ -12,7 +12,8 @@ public final class LocalizationPlugin: NativuePlugin {
             return [
                 "locales": Locale.preferredLanguages.map(Self.locale),
                 "region": current.regionCode as Any,
-                "timeZone": TimeZone.current.identifier,
+                // autoupdatingCurrent: TimeZone.current is cached until the app restarts.
+                "timeZone": TimeZone.autoupdatingCurrent.identifier,
                 "uses24HourClock": Self.uses24HourClock(current),
             ]
         }
@@ -28,10 +29,11 @@ public final class LocalizationPlugin: NativuePlugin {
         ]
     }
 
-    /// The hour format for the user's settings: "a" is the AM/PM marker, absent on a 24-hour clock.
+    /// The hour format for the user's settings: "H" and "k" are 24-hour hours. Not the AM/PM marker: some
+    /// 12-hour formats use a day period ("B") instead.
     private static func uses24HourClock(_ locale: Locale) -> Bool {
         let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? ""
 
-        return !format.contains("a")
+        return format.contains("H") || format.contains("k")
     }
 }
