@@ -175,6 +175,13 @@ export const demoSections: DemoSection[] = [
         tint: colors.purple,
       },
       {
+        href: '/explore/device',
+        title: 'Device',
+        subtitle: 'Version, model, locale, UUIDs and hashes: @nativue/device, localization, crypto',
+        icon: SmartphoneIcon,
+        tint: colors.blue,
+      },
+      {
         href: '/explore/file-system',
         title: 'File system',
         subtitle: 'Read, write, download and upload files: @nativue/file-system',

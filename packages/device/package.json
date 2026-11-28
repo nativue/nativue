@@ -1,0 +1,50 @@
+{
+  "name": "@nativue/device",
+  "version": "0.1.0",
+  "description": "The app's version and build, and the device's model",
+  "keywords": [
+    "vue",
+    "native",
+    "device",
+    "version",
+    "model",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/device"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.14.0"
+  },
+  "nativue": {
+    "ios": {
+      "sources": "ios",
+      "plugin": "DevicePlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.device.DevicePlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle.kts",
+    "android/src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
