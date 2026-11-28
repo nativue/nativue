@@ -124,6 +124,10 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   `@nativue/location` (`usePermission(Location.getPermission, Location.requestPermission)`, then
   `Location.getCurrentPosition({ accuracy })` or `Location.watchPosition(options, onPosition)`; iOS texts and
   `background` in `location({...})` from `@nativue/location/plugin`),
+  `@nativue/maps` (`<MapView :initial-camera="{ center, zoom }">` with `<Marker :coordinate>` (or Vue content
+  inside it), `<Polyline>`, `<Polygon>`, `<Circle>`; `:clustering="true"` and a `#cluster="{ count }"` slot; a ref has
+  `animateCamera`, `fitToCoordinates`, `getCamera`; coordinates are `{ latitude, longitude }`; Apple Maps on iOS,
+  Android draws with the provider package named in `maps({ provider: { android } })` from `@nativue/maps/plugin`),
   `@nativue/webview` (`<WebView :source="{ uri }" @message>`, sized by its style; a ref has `goBack`, `reload`,
   `evaluateJavaScript(expression)`, `postMessage(data)`; the page posts with `window.nativueWebView.postMessage`).
   A package with native code needs the app
