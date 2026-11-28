@@ -1,0 +1,57 @@
+{
+  "name": "@nativue/maps",
+  "version": "0.1.0",
+  "description": "Maps in nativue apps: markers, lines, shapes and clusters, drawn by Apple Maps or MapLibre",
+  "keywords": [
+    "vue",
+    "native",
+    "maps",
+    "mapkit",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/maps"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./plugin.d.mts",
+      "default": "./plugin.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node test/children.test.mjs && node test/plugin.test.mjs",
+    "typecheck": "vue-tsc"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.20.0"
+  },
+  "nativue": {
+    "plugin": "./plugin.mjs",
+    "ios": {
+      "sources": "ios",
+      "plugin": "MapsPlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.maps.MapsPlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle.kts",
+    "android/src",
+    "plugin.mjs",
+    "plugin.d.mts"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

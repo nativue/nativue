@@ -12,6 +12,7 @@
 | [`@nativue/haptics`](../packages/haptics/README.md)             | haptic feedback                                                              |
 | [`@nativue/image-picker`](../packages/image-picker/README.md)   | photos and videos from the library or the camera                             |
 | [`@nativue/location`](../packages/location/README.md)           | the device's location: now, last known, or as it moves                       |
+| [`@nativue/maps`](../packages/maps/README.md)                   | maps with markers, lines, shapes and clusters, on Apple Maps or MapLibre     |
 | [`@nativue/network`](../packages/network/README.md)             | whether the app is online, and on what connection, live                      |
 | [`@nativue/notifications`](../packages/notifications/README.md) | local notifications                                                          |
 | [`@nativue/secure-store`](../packages/secure-store/README.md)   | small secrets (tokens, passwords), in the Keychain and the Android Keystore  |
