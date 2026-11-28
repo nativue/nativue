@@ -56,6 +56,14 @@ class MapsPlugin : NativuePlugin {
             null
         }
 
+        registry.addFunction("maps.releaseAll") {
+            mainThread.post {
+                mapsById.values.forEach { it.get()?.destroy() }
+                mapsById.clear()
+            }
+            null
+        }
+
         registry.addFunction("maps.hasLocationPermission") {
             val context = registry.applicationContext
 

@@ -138,6 +138,9 @@ const nativeGetCamera = requireNativeFunction<(mapId: number) => Promise<Camera>
 const nativeRelease = requireNativeFunction<(mapId: number) => void>('maps.release')
 const hasLocationPermission = requireNativeFunction<() => boolean>('maps.hasLocationPermission')
 
+// A reload's new JavaScript has no maps yet: those of the one before never unmounted.
+requireNativeFunction<() => void>('maps.releaseAll')()
+
 // Drawn into an image, never seen: under the map, outside its edges.
 const CONTENT_STYLE = { position: 'absolute', left: '100%', top: 0 }
 const isDevelopment = process.env.NODE_ENV !== 'production'

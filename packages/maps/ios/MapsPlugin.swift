@@ -43,6 +43,11 @@ public final class MapsPlugin: NativuePlugin {
             return nil
         }
 
+        registry.addFunction("maps.releaseAll") { [mapsById] _ in
+            DispatchQueue.main.async { mapsById.removeAllObjects() }
+            return nil
+        }
+
         registry.addFunction("maps.hasLocationPermission") { _ in
             [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus)
         }
