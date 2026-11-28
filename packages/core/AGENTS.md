@@ -18,7 +18,7 @@ doesn't work. Full docs: https://github.com/nativue/nativue/tree/main/docs
 
 Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`, `Button`, `TextInput`,
 `Switch`, `ScrollView`, `FlatList`, `Swipeable`, `Modal`, `ActivityIndicator`, `SafeAreaView`,
-`KeyboardAvoidingView`.
+`KeyboardAvoidingView`, `StatusBar`.
 
 - Charts and drawings: `<svg>` as on the web, with `@nativue/svg` installed (`@nativue/icons` brings
   it): shapes, `text`/`tspan`/`textPath`, gradients and `pattern`s in `defs` (`fill="url(#id)"`),
