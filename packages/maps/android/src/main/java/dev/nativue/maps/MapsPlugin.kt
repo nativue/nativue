@@ -99,7 +99,7 @@ class MapContainerView(
     /** The package nativue.config.ts names; null when it names none for Android. */
     private val providerName = string("nativue_maps_provider")
     /** null: that package isn't a map provider, and JavaScript says so. */
-    val provider: MapProvider? = providerName?.let { MapProviders.makersByName[it]?.make(context) }
+    val provider: MapProvider? = providerName?.let { MapProviders.make(it, context) }
     private var hasClusterContent = false
     private var isDestroyed = false
 

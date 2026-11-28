@@ -61,16 +61,19 @@ object MapProviders {
         fun make(context: Context): MapProvider
     }
 
-    internal val makersByName = mutableMapOf<String, Make>()
+    private val makersByName = mutableMapOf<String, Make>()
 
     /** From a provider package's plugin, under the package's name: maps({ provider: { android: name } }) picks it. */
     fun register(name: String, make: Make) {
         makersByName[name] = make
     }
+
+    /** null: no package registered [name]. */
+    fun make(name: String, context: Context): MapProvider? = makersByName[name]?.make(context)
 }
 
 /** Reports to JavaScript, from the main thread. */
-class MapEvents internal constructor(
+class MapEvents(
     private val send: (eventName: String, payload: Map<String, Any?>) -> Unit,
     private val needsClusterImages: (counts: List<Int>) -> Unit,
 ) {
