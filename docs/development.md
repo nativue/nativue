@@ -153,9 +153,9 @@ changelogs.
 
 By hand, in a commit on `main` (release-please rewrites its own pull request's branch):
 
-- A package's `peerDependencies` on `@nativue/core`: raise it, in the change that starts using something
-  new in core, to the version the release pull request gives core.
-- `@nativue/icons`' dependency on `@nativue/svg`, when the release pull request raises svg's minor
-  version.
+- A package's `peerDependencies` on `@nativue/core` (or another nativue package): raise it, in the
+  change that starts using something new there, to the version the release pull request gives it.
+  The same when that package breaks it: a breaking change in `@nativue/svg` fixes `@nativue/icons` in
+  the same pull request (CI builds them together) and raises icons' peer on svg.
 - A new package: add it to `release-please-config.json`, and to `.release-please-manifest.json` and its
   `package.json` as `0.0.0`. The `feat` adding it makes the release pull request publish `0.1.0`.

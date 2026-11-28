@@ -8,7 +8,7 @@
 // Swift packages the native code uses are listed in "ios": { "dependencies": [...] }, in the
 // package.json's "nativue" field or native/<name>/nativue.json:
 //   { "url": "https://github.com/stripe/stripe-ios-spm", "from": "24.0.0", "products": ["StripePaymentSheet"] }
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
 const PLUGINS_DIRECTORY = 'NativuePlugins'
@@ -41,6 +41,16 @@ function moduleName(packageName) {
     .join('')
 }
 
+/** What a package needs installed: its dependencies and peers, not the peers it marks optional. */
+function requiredPackages(manifest) {
+  const peersMeta = manifest.peerDependenciesMeta ?? {}
+  const peers = Object.keys(manifest.peerDependencies ?? {}).filter(
+    (name) => !peersMeta[name]?.optional,
+  )
+
+  return [...Object.keys(manifest.dependencies ?? {}), ...peers]
+}
+
 /** The app's packages with a "nativue" field in their package.json, in the order it lists them. */
 export function nativuePackages(appDirectory) {
   if (!existsSync(join(appDirectory, 'package.json'))) return []
@@ -53,24 +63,25 @@ export function nativuePackages(appDirectory) {
     appDirectory,
   ])
   // The app's packages, then theirs: a package made for nativue brings the native packages it
-  // depends on (@nativue/icons brings @nativue/svg).
+  // depends on, peers included (@nativue/icons brings @nativue/svg).
   const visit = (name, fromDirectory) => {
     if (visited.has(name)) return
     visited.add(name)
 
     const directory = packageDirectory(name, fromDirectory)
     const manifest = directory && readJson(join(directory, 'package.json'))
-    const isForNativue = manifest?.nativue || manifest?.peerDependencies?.['@nativue/core']
+    const isForNativue = manifest?.nativue || '@nativue/core' in (manifest?.peerDependencies ?? {})
 
     if (manifest?.nativue) {
       const requires = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies })
 
       found.push({ name, directory, nativue: manifest.nativue, requires })
     }
+    // From the real path: pnpm keeps a package's dependencies and peers next to it, not by its link.
     if (isForNativue) {
-      Object.keys(manifest.dependencies ?? {}).forEach((dependency) =>
-        pending.push([dependency, directory]),
-      )
+      const realDirectory = realpathSync(directory)
+
+      requiredPackages(manifest).forEach((dependency) => pending.push([dependency, realDirectory]))
     }
   }
 

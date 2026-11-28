@@ -4,10 +4,10 @@ Icon sets for [nativue](https://github.com/nativue/nativue) apps, drawn natively
 [Lucide](https://lucide.dev). Only the icons you import end up in the bundle.
 
 ```sh
-npm install @nativue/icons
+npm install @nativue/icons @nativue/svg
 ```
 
-The icons are drawn by [`@nativue/svg`](../svg/README.md), which comes with it: rebuild the app
+The icons are drawn by [`@nativue/svg`](../svg/README.md), a peer dependency: rebuild the app
 (`npm run ios`, `npm run android`) after installing.
 
 ```vue

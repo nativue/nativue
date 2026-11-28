@@ -21,11 +21,20 @@ fun packageDirectory(name: String, appDirectory: File): File? =
 fun dependencyNames(packageJson: Map<String, Any?>, keys: List<String>): List<String> =
     keys.flatMap { (packageJson[it] as? Map<*, *>)?.keys.orEmpty() }.map { it.toString() }
 
+/** What a package needs installed: its dependencies and peers, not the peers it marks optional. */
+fun requiredPackages(packageJson: Map<String, Any?>): List<String> {
+    val peersMeta = packageJson["peerDependenciesMeta"] as? Map<*, *>
+    val peers = dependencyNames(packageJson, listOf("peerDependencies"))
+        .filter { (peersMeta?.get(it) as? Map<*, *>)?.get("optional") != true }
+
+    return dependencyNames(packageJson, listOf("dependencies")) + peers
+}
+
 data class AndroidPlugin(val projectPath: String, val pluginClass: String)
 
 /**
  * The app's packages with an Android side, then theirs, as cli/link.mjs finds them: a package made for
- * nativue brings the native packages it depends on (@nativue/icons brings @nativue/svg).
+ * nativue brings the native packages it depends on, peers included (@nativue/icons brings @nativue/svg).
  */
 fun androidPlugins(appDirectory: File): List<AndroidPlugin> {
     val appPackage = readJson(File(appDirectory, "package.json"))
@@ -40,10 +49,11 @@ fun androidPlugins(appDirectory: File): List<AndroidPlugin> {
         val directory = packageDirectory(name, fromDirectory) ?: continue
         val packageJson = readJson(File(directory, "package.json"))
         val nativue = packageJson["nativue"] as? Map<*, *>
-        val isForNativue = nativue != null || (packageJson["peerDependencies"] as? Map<*, *>)?.containsKey("@nativue/core") == true
+        val isForNativue = nativue != null || dependencyNames(packageJson, listOf("peerDependencies")).contains("@nativue/core")
 
         androidPlugin(name, directory, nativue)?.let(plugins::add)
-        if (isForNativue) dependencyNames(packageJson, listOf("dependencies")).forEach { pending.add(it to directory) }
+        // From the real path: pnpm keeps a package's dependencies and peers next to it, not by its link.
+        if (isForNativue) requiredPackages(packageJson).forEach { pending.add(it to directory.canonicalFile) }
     }
 
     return plugins
