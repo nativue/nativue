@@ -1,14 +1,18 @@
 import CryptoKit
 import Foundation
 import Nativue
+import Security
 
 /// Crypto (src/index.ts).
 public final class CryptoPlugin: NativuePlugin {
     public init() {}
 
     public func register(in registry: PluginRegistry) {
-        registry.addFunction("crypto.randomUUID") { _ in
-            UUID().uuidString.lowercased()
+        registry.addFunction("crypto.randomUUID") { arguments in
+            let version = (arguments.first as? NSNumber)?.intValue ?? 4
+            let uuid = version == 7 ? Self.uuidVersion7() : UUID()
+
+            return uuid.uuidString.lowercased()
         }
 
         registry.addFunction("crypto.sha256") { arguments in
@@ -16,5 +20,20 @@ public final class CryptoPlugin: NativuePlugin {
 
             return digest.map { String(format: "%02x", $0) }.joined()
         }
+    }
+
+    /// RFC 9562: 48 bits of Unix time in milliseconds, the version and variant bits, the rest random.
+    private static func uuidVersion7() -> UUID {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let milliseconds = UInt64(Date().timeIntervalSince1970 * 1000)
+
+        for index in 0..<6 {
+            bytes[index] = UInt8(truncatingIfNeeded: milliseconds >> (40 - 8 * index))
+        }
+        bytes[6] = 0x70 | (bytes[6] & 0x0F)
+        bytes[8] = 0x80 | (bytes[8] & 0x3F)
+
+        return NSUUID(uuidBytes: bytes) as UUID
     }
 }

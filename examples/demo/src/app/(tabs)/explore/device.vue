@@ -9,6 +9,7 @@ import Section from '@/components/Section.vue'
 
 const settings = ref(Localization.get())
 const uuid = ref(Crypto.randomUUID())
+const uuidVersion7 = ref(Crypto.randomUUID({ version: 7 }))
 const text = ref('nativue')
 
 const rows = [
@@ -48,11 +49,17 @@ const rows = [
 
     <Section title="Crypto">
       <Text class="text-slate-900 dark:text-white">{{ uuid }}</Text>
+      <Text class="text-slate-900 dark:text-white">{{ uuidVersion7 }}</Text>
       <Pressable
         class="items-center rounded-xl bg-white py-3 active:bg-slate-200 dark:bg-slate-800 dark:active:bg-slate-700"
-        @press="uuid = Crypto.randomUUID()"
+        @press="
+          () => {
+            uuid = Crypto.randomUUID()
+            uuidVersion7 = Crypto.randomUUID({ version: 7 })
+          }
+        "
       >
-        <Text class="font-semibold text-slate-900 dark:text-white">New UUID</Text>
+        <Text class="font-semibold text-slate-900 dark:text-white">New UUIDs (v4, v7)</Text>
       </Pressable>
       <TextInput
         v-model="text"
