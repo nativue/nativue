@@ -102,7 +102,7 @@ build without them stops, naming the missing ones when the task is a release one
 ```yaml
 - run: mkdir -p credentials && echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > credentials/upload.keystore
   env: { ANDROID_KEYSTORE_BASE64: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}' }
-- run: npx nativue build --production && cd android && ./gradlew bundleRelease
+- run: npx nativue prebuild android && cd android && ./gradlew bundleRelease
   env:
     ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
     ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}

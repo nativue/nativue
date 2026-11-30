@@ -11,7 +11,7 @@ import {
   validateExtensionTargets,
 } from './app-config.mjs'
 import { applyMods } from './plugins.mjs'
-import { toPosixPath } from './link.mjs'
+import { CLI_COMMAND_PATH, toPosixPath } from './link.mjs'
 import { pbxproj, plist } from './serialize.mjs'
 
 const DEPLOYMENT_TARGET = '15.1'
@@ -23,6 +23,21 @@ const TEMPLATE_LAUNCH_LOGOS = ['logo', 'logo-dark'].flatMap((name) =>
 const DEV_SERVER_HOST_SCRIPT = `# Lets a physical device reach the dev server on this Mac.
 [ "$CONFIGURATION" = "Debug" ] || exit 0
 echo "$(scutil --get LocalHostName).local" > "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/dev-server-host.txt"
+`
+
+// Copied into the app here, after Copy Bundle Resources: that phase only has the files the App
+// folder held when the build started, and a fresh clone has no bundle yet.
+const PRODUCTION_BUNDLE_SCRIPT = `# A build other than Debug bundles the app itself, so it never ships the development bundle.
+[ "$CONFIGURATION" = "Debug" ] && exit 0
+[ -f "$SRCROOT/${CLI_COMMAND_PATH}" ] && { read -r node; read -r cli; } < "$SRCROOT/${CLI_COMMAND_PATH}"
+if [ ! -x "$node" ] || [ ! -f "$cli" ]; then
+  echo "error: no node or nativue CLI at the paths of the last prebuild: run npx nativue prebuild"
+  exit 1
+fi
+set -e
+cd "$SRCROOT/.."
+"$node" "$cli" build --production --no-prebuild
+cp ios/App/main.bundle.js "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/main.bundle.js"
 `
 
 // The app's objects keep the ids the hand-written project had.
@@ -47,6 +62,7 @@ const ID = {
   pluginsProduct: 'AA0000000000000000000012',
   devServerHostPhase: 'AA0000000000000000000020',
   embedExtensionsPhase: 'AA0000000000000000000021',
+  productionBundlePhase: 'AA0000000000000000000022',
 }
 // In PlugIns, where iOS looks for an app's extensions.
 const PLUGINS_FOLDER = 13
@@ -296,7 +312,13 @@ function appObjects(app, hasEntitlements) {
     [ID.target]: {
       isa: 'PBXNativeTarget',
       buildConfigurationList: ID.targetConfigurations,
-      buildPhases: [ID.sourcesPhase, ID.frameworksPhase, ID.resourcesPhase, ID.devServerHostPhase],
+      buildPhases: [
+        ID.sourcesPhase,
+        ID.frameworksPhase,
+        ID.resourcesPhase,
+        ID.productionBundlePhase,
+        ID.devServerHostPhase,
+      ],
       buildRules: [],
       dependencies: [],
       fileSystemSynchronizedGroups: [ID.appFolder],
@@ -335,6 +357,16 @@ function appObjects(app, hasEntitlements) {
       outputPaths: ['$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/dev-server-host.txt'],
       shellPath: '/bin/sh',
       shellScript: DEV_SERVER_HOST_SCRIPT,
+    },
+    [ID.productionBundlePhase]: {
+      ...buildPhase('PBXShellScriptBuildPhase'),
+      alwaysOutOfDate: 1,
+      inputPaths: [],
+      name: 'Bundle for Production',
+      // Not main.bundle.js: Copy Bundle Resources produces it too, which Xcode refuses.
+      outputPaths: [],
+      shellPath: '/bin/sh',
+      shellScript: PRODUCTION_BUNDLE_SCRIPT,
     },
     [ID.sourcesPhase]: buildPhase('PBXSourcesBuildPhase'),
     [ID.projectDebug]: {
@@ -400,6 +432,7 @@ const COMMENTS = {
   [ID.pluginsProduct]: 'NativuePlugins',
   [ID.devServerHostPhase]: 'Write Dev Server Host',
   [ID.embedExtensionsPhase]: 'Embed Foundation Extensions',
+  [ID.productionBundlePhase]: 'Bundle for Production',
 }
 
 function isDictionary(value) {

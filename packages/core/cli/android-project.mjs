@@ -3,7 +3,7 @@
 // images. A null file removes the template's.
 import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { toPosixPath } from './link.mjs'
+import { CLI_COMMAND_PATH, toPosixPath } from './link.mjs'
 import { appResources, emptyGradle, gradleProblems, resourceFile } from './app-config.mjs'
 import { applyMods } from './plugins.mjs'
 import { androidString, xml } from './serialize.mjs'
@@ -237,6 +237,28 @@ ${signing.android}
 dependencies {
     implementation(project(":nativue"))
 ${lines(dependencies, '    ')}}
+
+// A variant other than debug bundles the app itself, so it never ships the development bundle.
+val bundleForProduction by tasks.registering(Exec::class) {
+    val cliCommand = rootProject.file("${CLI_COMMAND_PATH}")
+
+    workingDir = rootProject.projectDir.parentFile
+    doFirst {
+        val command = if (cliCommand.exists()) cliCommand.readLines() else emptyList()
+
+        if (command.size != 2 || command.any { !File(it).exists() }) {
+            throw GradleException("No node or nativue CLI at the paths of the last prebuild: run npx nativue prebuild")
+        }
+
+        commandLine(command + listOf("build", "--production", "--no-prebuild"))
+    }
+}
+
+// pre<Variant>Build: preReleaseBuild, preStagingBuild, preFreeReleaseBuild...
+fun isProductionVariantStart(name: String) =
+    name.startsWith("pre") && name.endsWith("Build") && name != "preBuild" && !name.contains("Debug")
+
+tasks.matching { isProductionVariantStart(it.name) }.configureEach { dependsOn(bundleForProduction) }
 `
 }
 

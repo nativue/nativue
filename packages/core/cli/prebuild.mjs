@@ -27,7 +27,7 @@ import { dirname, join, relative } from 'node:path'
 import { androidProjectFiles, nativueManifest } from './android-project.mjs'
 import { appConfig, validateConfig } from './app-config.mjs'
 import { iosProjectFiles } from './ios-project.mjs'
-import { iosPluginFiles, toPosixPath } from './link.mjs'
+import { CLI_COMMAND_PATH, iosPluginFiles, toPosixPath } from './link.mjs'
 import { checkManualProjects } from './plugins.mjs'
 
 export const PLATFORMS = ['ios', 'android']
@@ -409,11 +409,23 @@ export function prebuild({
     throw new Error(messages.join('\n\n'))
   }
 
-  return plans.flatMap(({ platform, platformDirectory, files, existingPaths, record }) =>
-    writePlatform(platformDirectory, files, existingPaths, record, version).map(
-      (path) => `${platform}/${path}`,
-    ),
-  )
+  return plans.flatMap(({ platform, platformDirectory, files, existingPaths, record }) => {
+    const changedPaths = writePlatform(platformDirectory, files, existingPaths, record, version)
+    writeCliCommand(platformDirectory, coreDirectory)
+
+    return changedPaths.map((path) => `${platform}/${path}`)
+  })
+}
+
+// Outside the record: the paths are this machine's, not something the config decides.
+function writeCliCommand(platformDirectory, coreDirectory) {
+  const path = join(platformDirectory, CLI_COMMAND_PATH)
+  const command = `${process.execPath}\n${join(coreDirectory, 'cli', 'nativue.mjs')}\n`
+
+  if (existsSync(path) && readFileSync(path, 'utf8') === command) return
+
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, command)
 }
 
 /**

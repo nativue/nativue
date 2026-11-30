@@ -5,7 +5,7 @@
 //                                    run do it first); --force discards changes made to them by hand
 //   nativue build                  bundles src/app/ into ios/App/main.bundle.js (and, with an android/
 //                                    folder, android/app/src/main/assets/main.bundle.js); Hermes bytecode
-//                                    with --production
+//                                    with --production; --no-prebuild leaves ios/ and android/ as they are
 //   nativue dev                    serves the app and updates it on save, keeping its state where it can
 //   nativue run <ios | android>    builds, installs and opens the app on a simulator or emulator, then
 //                                    keeps going as `nativue dev` (unless one is already running);
@@ -574,7 +574,10 @@ function generateNativeProjects(platforms, { force = false } = {}) {
 const [command, ...args] = process.argv.slice(2)
 
 try {
-  if (command === 'dev' || command === 'build') generateNativeProjects(LOCAL_PLATFORMS)
+  // Release builds run `build --no-prebuild`: Xcode and Gradle are using the projects already.
+  if (command === 'dev' || (command === 'build' && !args.includes('--no-prebuild'))) {
+    generateNativeProjects(LOCAL_PLATFORMS)
+  }
   if (command === 'run' && RUNNERS[args[0]]) generateNativeProjects([args[0]])
 
   if (command === 'prebuild') {
@@ -600,7 +603,7 @@ try {
     await runApp(args[0], args.slice(1))
   } else {
     console.log(
-      'usage: nativue <prebuild [ios | android] [--force] | dev | build [--production] | run <ios | android> [--device [name or id]] [--no-dev]>',
+      'usage: nativue <prebuild [ios | android] [--force] | dev | build [--production] [--no-prebuild] | run <ios | android> [--device [name or id]] [--no-dev]>',
     )
     process.exitCode = 1
   }
