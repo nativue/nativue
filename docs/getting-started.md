@@ -121,21 +121,21 @@ from. Fix the file and save: the app reloads.
 
 ## Release builds
 
-```sh
-npm run build
-```
-
-This bundles the app for production: minified and compiled to bytecode for faster startup, and
-written into `ios/` and `android/`. Then build the release as you would any native app:
+Build the release as you would any native app:
 
 - **iOS:** in Xcode, Product → Archive.
 - **Android:** with `android.signing` in `nativue.config.ts` ([app config](app-config.md#signing-android-releases)),
   `cd android && ./gradlew bundleRelease`, or Build → Generate App Bundle in Android Studio.
 
 Raise `buildNumber` in `nativue.config.ts` for every build you upload, and `version` when people
-should see a new one.
+should see a new one. Changes to the config or the app's packages reach `ios/` and `android/` with
+`npx nativue prebuild` (`npm run ios`, `android`, `dev` and `build` do it too): run it before the
+release build.
 
-Run `npm run build` again before each release build: the native project uses the bundle it finds.
+A release build bundles the app for production first, on its own: minified and compiled to bytecode
+for faster startup. `npm run build` does the same without building the app. In a fresh clone, with no
+`ios/` or `android/` yet, `npx nativue prebuild` generates them first. An app with `prebuild: false`
+keeps its own projects, which don't do this: run `npm run build` before each of its release builds.
 
 ## Next steps
 

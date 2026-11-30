@@ -43,7 +43,7 @@ either let nativue generate them, or keep them by hand.
    ```
 
 6. Build and run on both platforms (`npm run ios`, `npm run android`), and a signed release:
-   `npm run build && cd android && ./gradlew bundleRelease`.
+   `cd android && ./gradlew bundleRelease`.
 
 ## Keep them by hand
 

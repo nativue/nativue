@@ -192,6 +192,14 @@ try {
     checkSnapshots(appDirectory)
   })
 
+  test('records node and the CLI for release builds, in both projects', (appDirectory) => {
+    run(appDirectory)
+
+    const cliCommand = `${process.execPath}\n${join(CORE_DIRECTORY, 'cli', 'nativue.mjs')}\n`
+    assert.strictEqual(read(appDirectory, 'ios/.nativue/cli-command'), cliCommand)
+    assert.strictEqual(read(appDirectory, 'android/.nativue/cli-command'), cliCommand)
+  })
+
   test('writes nothing the second time', (appDirectory) => {
     run(appDirectory)
 

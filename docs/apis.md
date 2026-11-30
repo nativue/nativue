@@ -276,7 +276,7 @@ level.
 
 ### In release builds
 
-A release build (`npm run build`) leaves out calls to `console.log`, `info`, `debug`, `trace`, `table`,
+A release build leaves out calls to `console.log`, `info`, `debug`, `trace`, `table`,
 `dir` and `group`/`groupCollapsed`/`groupEnd`, written as `console.log(...)` or
 `globalThis.console.log(...)`: they aren't in the bundle, so they cost nothing and leak nothing. One
 reached another way (`const { log } = console`) stays. An argument that does something still runs:

@@ -155,7 +155,7 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   only when `copied && !systemConfirmed` (Android 13+ shows its own).
 - Commands: `npm run ios` / `npm run android` build and open the app, then update it on save
   (template edits keep the component's state; script edits re-create the component);
-  `npm run typecheck` checks scripts and templates; `npm run build` makes the release bundle;
+  `npm run typecheck` checks scripts and templates; release builds (Xcode's Archive, `bundleRelease`) bundle the app for production themselves (run `npx nativue prebuild` first after changing `nativue.config.ts` or packages; with `prebuild: false`, `npm run build`);
   `npm run format` formats with Prettier.
 - Native code the app needs (a platform API no package covers) goes in `native/<name>/ios` and
   `native/<name>/android`, as `<Name>Plugin` classes registering functions JavaScript calls with

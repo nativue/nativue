@@ -21,7 +21,7 @@ The new app has a starter screen, TypeScript, and these scripts:
 | `npm run ios`       | builds the app, opens it on an iOS simulator, then runs the dev server |
 | `npm run android`   | the same on an Android emulator                                        |
 | `npm run dev`       | the dev server alone: the app reloads on save                          |
-| `npm run build`     | bundles the app for a release build                                    |
+| `npm run build`     | bundles the app for production, as release builds do on their own      |
 | `npm run typecheck` | type-checks the app, templates included                                |
 
 ## A package with native code

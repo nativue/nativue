@@ -58,3 +58,25 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
+
+// A variant other than debug bundles the app itself, so it never ships the development bundle.
+val bundleForProduction by tasks.registering(Exec::class) {
+    val cliCommand = rootProject.file(".nativue/cli-command")
+
+    workingDir = rootProject.projectDir.parentFile
+    doFirst {
+        val command = if (cliCommand.exists()) cliCommand.readLines() else emptyList()
+
+        if (command.size != 2 || command.any { !File(it).exists() }) {
+            throw GradleException("No node or nativue CLI at the paths of the last prebuild: run npx nativue prebuild")
+        }
+
+        commandLine(command + listOf("build", "--production", "--no-prebuild"))
+    }
+}
+
+// pre<Variant>Build: preReleaseBuild, preStagingBuild, preFreeReleaseBuild...
+fun isProductionVariantStart(name: String) =
+    name.startsWith("pre") && name.endsWith("Build") && name != "preBuild" && !name.contains("Debug")
+
+tasks.matching { isProductionVariantStart(it.name) }.configureEach { dependsOn(bundleForProduction) }

@@ -60,6 +60,7 @@
 				AA0000000000000000000007 /* Sources */,
 				AA0000000000000000000003 /* Frameworks */,
 				AA0000000000000000000008 /* Resources */,
+				AA0000000000000000000022 /* Bundle for Production */,
 				AA0000000000000000000020 /* Write Dev Server Host */,
 			);
 			buildRules = (
@@ -135,6 +136,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# Lets a physical device reach the dev server on this Mac.\n[ \"$CONFIGURATION\" = \"Debug\" ] || exit 0\necho \"$(scutil --get LocalHostName).local\" > \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/dev-server-host.txt\"\n";
+		};
+		AA0000000000000000000022 /* Bundle for Production */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle for Production";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# A build other than Debug bundles the app itself, so it never ships the development bundle.\n[ \"$CONFIGURATION\" = \"Debug\" ] && exit 0\n[ -f \"$SRCROOT/.nativue/cli-command\" ] && { read -r node; read -r cli; } < \"$SRCROOT/.nativue/cli-command\"\nif [ ! -x \"$node\" ] || [ ! -f \"$cli\" ]; then\n  echo \"error: no node or nativue CLI at the paths of the last prebuild: run npx nativue prebuild\"\n  exit 1\nfi\nset -e\ncd \"$SRCROOT/..\"\n\"$node\" \"$cli\" build --production --no-prebuild\ncp ios/App/main.bundle.js \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/main.bundle.js\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

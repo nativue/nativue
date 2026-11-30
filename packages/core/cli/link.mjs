@@ -12,6 +12,9 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
 const PLUGINS_DIRECTORY = 'NativuePlugins'
+// In ios/ and android/: node and the CLI, a line each, for the release builds to bundle the app. Xcode
+// and Android Studio opened from the Dock don't have the terminal's PATH.
+export const CLI_COMMAND_PATH = '.nativue/cli-command'
 const LIST_TARGET = 'NativuePlugins'
 
 /** Paths in generated files, links and prebuild's records use '/', on Windows too. */
