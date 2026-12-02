@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
+import android.text.Spanned
+import android.text.method.NumberKeyListener
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.util.LruCache
@@ -983,6 +986,19 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
             applyThemeColors()
         }
 
+    /** keyboardType and secureTextEntry each arrive alone, but the input type comes from both. */
+    var keyboardType: String? = null
+        set(value) {
+            field = value
+            updateInputType()
+        }
+
+    var isSecure = false
+        set(value) {
+            field = value
+            updateInputType()
+        }
+
     // Limitation: A value JS sets on purpose that equals text typed earlier in the same editing session is
     // ignored too; tag each change with a counter if that ever matters.
     private val textsSentToJavaScript = mutableSetOf<String>()
@@ -992,6 +1008,17 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
     override fun applyThemeColors() {
         setTextColor(styleColor ?: ThemeColors.text)
         setHintTextColor(ThemeColors.placeholder)
+    }
+
+    private fun updateInputType() {
+        val keyboardInputType = keyboardInputTypes[keyboardType] ?: InputType.TYPE_CLASS_TEXT
+        val nextInputType = if (isSecure) secureInputType(keyboardInputType) else keyboardInputType
+        val isDecimal = nextInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
+            nextInputType and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0
+
+        inputType = nextInputType
+        // The listener restarts the keyboard with its own input type, the same one.
+        if (isDecimal) keyListener = DecimalKeyListener(nextInputType)
     }
 
     fun recordTextSentToJavaScript() {
@@ -1014,6 +1041,65 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
         setText(newText)
         setSelection(newText.length)
         isSettingTextFromJavaScript = false
+    }
+
+    companion object {
+        private val keyboardInputTypes = mapOf(
+            "numeric" to InputType.TYPE_CLASS_NUMBER,
+            "number-pad" to InputType.TYPE_CLASS_NUMBER,
+            "decimal-pad" to (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL),
+            "phone-pad" to InputType.TYPE_CLASS_PHONE,
+            "email-address" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
+            "url" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI),
+        )
+
+        /**
+         * A variation is one value, not a flag to add: a hidden number keeps its pad and flags (a PIN), anything
+         * else becomes a text password.
+         */
+        private fun secureInputType(keyboardInputType: Int): Int {
+            val inputClass = keyboardInputType and InputType.TYPE_MASK_CLASS
+
+            if (inputClass != InputType.TYPE_CLASS_NUMBER && inputClass != InputType.TYPE_CLASS_PHONE) {
+                return InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+
+            val numberFlags = keyboardInputType and InputType.TYPE_MASK_FLAGS
+
+            return InputType.TYPE_CLASS_NUMBER or numberFlags or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+    }
+}
+
+/**
+ * Digits and one decimal separator, "." or ",". Android's own decimal filter takes only "." but keyboards in
+ * many locales (pt-BR, de, fr...) show ",", which it would drop without a word: "180,4" would become 1804.
+ */
+private class DecimalKeyListener(private val keyboardInputType: Int) : NumberKeyListener() {
+    override fun getAcceptedChars() = ACCEPTED_CHARS
+
+    // The number pad, where a key listener would otherwise open the text keyboard.
+    override fun getInputType() = keyboardInputType
+
+    override fun filter(source: CharSequence, start: Int, end: Int, dest: Spanned, dstart: Int, dend: Int): CharSequence? {
+        val digitsOnly = super.filter(source, start, end, dest, dstart, dend)
+        val typed = digitsOnly ?: source.subSequence(start, end)
+        var hasSeparator = dest.removeRange(dstart, dend).any(::isSeparator)
+        val kept = typed.filter { char ->
+            if (!isSeparator(char)) return@filter true
+            if (hasSeparator) return@filter false
+
+            hasSeparator = true
+            true
+        }
+
+        return if (kept.length == typed.length) digitsOnly else kept
+    }
+
+    companion object {
+        private val ACCEPTED_CHARS = "0123456789.,".toCharArray()
+
+        private fun isSeparator(char: Char) = char == '.' || char == ','
     }
 }
 
