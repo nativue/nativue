@@ -18,6 +18,12 @@ per point; given one of them, the other follows the picture's aspect ratio. In a
 stretches to the column's width, so its height follows. Until the picture loads, it has no size: give
 a fixed size to images that shouldn't move things around as they appear, like a list's.
 
+A picture is decoded at the size the image shows it: a 12-megapixel photo in a 100-point thumbnail
+takes the thumbnail's memory, not the photo's 48 MB. An image that takes the picture's size is
+decoded first at the size its container gives it (the screen's when it gives none), then at its
+own. When an image grows, or shrinks to less than half, it decodes the picture again at its new size:
+from the disk cache, or downloading it again with `cache` set to `memory` or `none`.
+
 ## Caching
 
 By default, downloaded images are kept on disk and in memory: one that comes back on screen, like a list
