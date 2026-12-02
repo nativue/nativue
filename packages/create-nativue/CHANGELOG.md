@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/nativue/nativue/compare/create-nativue-v0.23.0...create-nativue-v0.23.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* release builds bundle the app for production themselves ([#87](https://github.com/nativue/nativue/issues/87)) ([a70afe0](https://github.com/nativue/nativue/commit/a70afe0ba483940e8c507cae0f3fcd8e6ec292a1))
+
 ## [0.23.0](https://github.com/nativue/nativue/compare/create-nativue-v0.22.0...create-nativue-v0.23.0) (2026-11-28)
 
 
