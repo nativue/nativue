@@ -1015,8 +1015,11 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
         val nextInputType = if (isSecure) secureInputType(keyboardInputType) else keyboardInputType
         val isDecimal = nextInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
             nextInputType and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0
+        // Android sets a password type in monospace and resets the font on leaving one: keep the style's, as on iOS.
+        val styleTypeface = typeface
 
         inputType = nextInputType
+        typeface = styleTypeface
         // The listener restarts the keyboard with its own input type, the same one.
         if (isDecimal) keyListener = DecimalKeyListener(nextInputType)
     }
