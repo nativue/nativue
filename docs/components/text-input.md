@@ -58,6 +58,10 @@ const email = ref('')
 - To keep the field visible above the keyboard, use a `ScrollView` with
   [`automatically-adjust-keyboard-insets`](scroll-view.md#the-keyboard), or a
   [`KeyboardAvoidingView`](keyboard-avoiding-view.md).
+- `decimal-pad` takes one decimal separator, `.` or `,`, whichever the keyboard shows in the user's
+  language: turn the text into a number with either one, e.g. `Number(text.replace(',', '.'))`.
+- With `secure-text-entry` on Android, `phone-pad` becomes a number pad: `+`, `*` and `#` can't be
+  typed.
 
 With Tailwind, `focus:` and `disabled:` variants style those states:
 `class="border-slate-200 focus:border-brand"`.

@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
-import android.text.InputType
 import android.text.TextWatcher
 import android.util.Base64
 import android.util.Log
@@ -1021,7 +1020,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "placeholder" -> (view as? EditText)?.hint = value as? String
 
-            "secureTextEntry", "keyboardType" -> (view as? EditText)?.let { setInputType(it, key, value) }
+            "secureTextEntry" -> (view as? TextInputView)?.isSecure = isTruthyAttribute(value)
+            "keyboardType" -> (view as? TextInputView)?.keyboardType = value as? String
 
             "source" -> (view as? RemoteImageView)?.load(value as? String)
 
@@ -1032,14 +1032,6 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             else -> {} // event props (onPress...): the handler lives in JS
         }
-    }
-
-    private fun setInputType(textInput: EditText, key: String, value: Any?) {
-        val baseType = if (key == "keyboardType") keyboardInputTypes[value] ?: InputType.TYPE_CLASS_TEXT
-        else textInput.inputType and InputType.TYPE_MASK_CLASS
-        val isSecure = if (key == "secureTextEntry") isTruthyAttribute(value) else textInput.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
-
-        textInput.inputType = if (isSecure) baseType or InputType.TYPE_TEXT_VARIATION_PASSWORD else baseType
     }
 
     private fun setScrollDirection(node: NativeNode, horizontal: Boolean) {
@@ -1208,15 +1200,6 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         val SYSTEM_BARS = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         val IME = WindowInsetsCompat.Type.ime()
         const val SHEET_TOP_GAP = 12f
-
-        val keyboardInputTypes = mapOf(
-            "numeric" to InputType.TYPE_CLASS_NUMBER,
-            "number-pad" to InputType.TYPE_CLASS_NUMBER,
-            "decimal-pad" to (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL),
-            "phone-pad" to InputType.TYPE_CLASS_PHONE,
-            "email-address" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
-            "url" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI),
-        )
 
         const val DEV_SERVER_PORT = 40836 // 0x9F84, from #0E9F84, the nativue green
 
