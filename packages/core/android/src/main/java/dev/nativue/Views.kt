@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.util.DisplayMetrics
 import android.util.LruCache
 import android.view.MotionEvent
 import android.view.View
@@ -25,12 +26,15 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
+import androidx.core.view.OneShotPreDrawListener
 import java.io.File
 import java.io.IOException
+import java.lang.ref.WeakReference
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -544,6 +548,8 @@ private fun pageOffset(offset: Int, pageSize: Int, velocity: Int): Int {
  * Image view behind <Image>. Loads `data:` URIs (bundled images) and http(s) URLs off the main thread.
  * Mirrors ios/ImageView.swift: with `cache` "disk" (the default), downloads are kept on disk and decoded
  * images in memory; "memory" keeps only the decoded images; "none" keeps nothing.
+ * A picture is decoded at about the size the view shows it, so a 12-megapixel photo in a thumbnail takes the
+ * thumbnail's memory, not 48 MB. It measures as the picture's own size, a pixel per dp.
  */
 class RemoteImageView(context: Context) : ImageView(context) {
     /** The image changed, and with it the size the view measures. */
@@ -553,27 +559,111 @@ class RemoteImageView(context: Context) : ImageView(context) {
     var cachePolicy = "disk"
 
     private var source: String? = null
-    private var bitmap: Bitmap? = null
+    private var image: DecodedImage? = null
+    private var requestedTarget: DecodeTarget? = null
+    private var isLoading = false
+
+    /** Counts loads, so one that finishes after the source changed (even back to its own) is ignored. */
+    private var loadRequest = 0
+    private var isLoadCheckScheduled = false
 
     init {
         scaleType = ScaleType.CENTER_CROP
+        // cover draws past the view's box: kept inside it, as iOS's clipsToBounds does, since parents let
+        // children overflow.
+        cropToPadding = true
     }
 
+    /**
+     * A picture in memory shows at once, so the first layout already has its size. Loading starts once laid
+     * out, when the view, without the previous picture, knows the size to decode this one for.
+     */
     fun load(source: String?) {
         if (source == this.source) return
 
         this.source = source
-        show(if (source != null && cachePolicy != "none") decodedImages.get(source) else null)
-        if (source == null || bitmap != null) return
-
-        loadBitmap(context, source, { cachePolicy }) { loaded -> if (source == this.source) show(loaded) }
+        requestedTarget = null
+        isLoading = false
+        loadRequest++
+        show(source?.let { latestImage(it, cachePolicy) })
+        scheduleLoadCheck()
     }
 
-    private fun show(nextBitmap: Bitmap?) {
-        if (nextBitmap === bitmap) return
+    override fun setScaleType(scaleType: ScaleType?) {
+        super.setScaleType(scaleType)
+        scheduleLoadCheck()
+    }
 
-        bitmap = nextBitmap
-        setImageBitmap(nextBitmap)
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        scheduleLoadCheck()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        scheduleLoadCheck()
+    }
+
+    // The listener goes with the window.
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        isLoadCheckScheduled = false
+    }
+
+    /**
+     * After the layout pass, before drawing: an image from memory shows in this frame, and a change to the
+     * layout it makes doesn't land in the middle of the pass.
+     */
+    private fun scheduleLoadCheck() {
+        if (source == null || isLoadCheckScheduled) return
+
+        isLoadCheckScheduled = true
+        OneShotPreDrawListener.add(this) {
+            isLoadCheckScheduled = false
+            loadIfNeeded()
+        }
+        // A frame to run it in, even when nothing else on screen changes.
+        invalidate()
+    }
+
+    /**
+     * Also loads an image that fits when the view's size changed past what the shown one was decoded for, once
+     * the current load is done: a view resizing on every frame doesn't load the picture on every frame.
+     */
+    private fun loadIfNeeded() {
+        val source = source ?: return
+        val target = currentTarget()
+
+        if (isLoading || target == requestedTarget || image?.fits(target) == true) return
+
+        requestedTarget = target
+        cachedImage(source, target, cachePolicy)?.let { return show(it) }
+
+        // An image of the same picture that fits replaces the one shown when it's ready.
+        val request = ++loadRequest
+
+        isLoading = true
+        loadImage(context, source, target, { cachePolicy }, onFailed = { finishLoading(request, null) }) { loaded ->
+            finishLoading(request, loaded)
+        }
+    }
+
+    /** The view may have changed size while it loaded. */
+    private fun finishLoading(request: Int, loaded: DecodedImage?) {
+        if (request != loadRequest) return
+
+        isLoading = false
+        loaded?.let(::show)
+        scheduleLoadCheck()
+    }
+
+    private fun currentTarget() = DecodeTarget.forView(width, height, scaleType, resources.displayMetrics)
+
+    private fun show(nextImage: DecodedImage?) {
+        if (nextImage === image) return
+
+        image = nextImage
+        setImageBitmap(nextImage?.bitmap)
         onImageChange()
     }
 
@@ -583,8 +673,8 @@ class RemoteImageView(context: Context) : ImageView(context) {
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val density = resources.displayMetrics.density
-        val naturalWidth = (bitmap?.width ?: 0) * density
-        val naturalHeight = (bitmap?.height ?: 0) * density
+        val naturalWidth = (image?.naturalWidth ?: 0) * density
+        val naturalHeight = (image?.naturalHeight ?: 0) * density
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)
         val width = MeasureSpec.getSize(widthMeasureSpec).toFloat()
@@ -611,10 +701,15 @@ class RemoteImageView(context: Context) : ImageView(context) {
         private val loader = Executors.newFixedThreadPool(4)
         private val mainThread = Handler(Looper.getMainLooper())
 
+        /** Decoded images, an eighth of the app's memory at most: one that comes back on screen shows at once. */
+        private val decodedImages = object : LruCache<String, DecodedImage>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+            override fun sizeOf(key: String, value: DecodedImage) = value.bitmap.byteCount
+        }
+
         /**
-         * An image as <Image> loads it: from memory, the disk cache or its url, then kept as [cachePolicy] says
-         * (read once it has loaded, so it applies even when set after the source). [onLoaded], or [onFailed], runs
-         * on the main thread.
+         * An image as <Image> loads it, whole, as packages size it by its pixels: from memory, the disk cache or
+         * its url, then kept as [cachePolicy] says (read once it has loaded, so it applies even when set after
+         * the source). [onLoaded], or [onFailed], runs on the main thread.
          */
         fun loadBitmap(
             context: Context,
@@ -623,7 +718,31 @@ class RemoteImageView(context: Context) : ImageView(context) {
             onFailed: () -> Unit = {},
             onLoaded: (Bitmap) -> Unit,
         ) {
-            if (cachePolicy() != "none") decodedImages.get(source)?.let { return onLoaded(it) }
+            loadImage(context, source, DecodeTarget.WHOLE, cachePolicy, onFailed) { onLoaded(it.bitmap) }
+        }
+
+        /**
+         * The last image decoded for each source, while something still holds it: a view whose source changes back
+         * shows it at once, whatever size it was decoded for, and loads one that fits if it needs to.
+         */
+        private val latestImages = LruCache<String, WeakReference<DecodedImage>>(LATEST_IMAGES_COUNT)
+        private const val LATEST_IMAGES_COUNT = 500
+
+        private fun cachedImage(source: String, target: DecodeTarget, cachePolicy: String): DecodedImage? =
+            if (cachePolicy == "none") null else decodedImages.get(target.cacheKey(source))
+
+        private fun latestImage(source: String, cachePolicy: String): DecodedImage? =
+            if (cachePolicy == "none") null else latestImages.get(source)?.get()
+
+        private fun loadImage(
+            context: Context,
+            source: String,
+            target: DecodeTarget,
+            cachePolicy: () -> String,
+            onFailed: () -> Unit = {},
+            onLoaded: (DecodedImage) -> Unit,
+        ) {
+            cachedImage(source, target, cachePolicy())?.let { return onLoaded(it) }
 
             val diskCache = ImageDiskCache(context.cacheDir)
             val readsDisk = cachePolicy() == "disk"
@@ -631,25 +750,63 @@ class RemoteImageView(context: Context) : ImageView(context) {
                 val cachedBytes = if (readsDisk) diskCache.read(source) else null
                 val downloadedBytes = if (cachedBytes == null) runCatching { download(source) }.getOrNull() else null
                 val bytes = cachedBytes ?: downloadedBytes
-                val bitmap = bytes?.let(::decodeUpright)
-                if (bitmap == null) {
+                val image = bytes?.let { decodeUpright(it, target) }
+                if (image == null) {
                     mainThread.post(onFailed)
                     return@execute
                 }
 
                 mainThread.post {
-                    store(bitmap, downloadedBytes, source, diskCache, cachePolicy())
-                    onLoaded(bitmap)
+                    store(image, downloadedBytes, source, target, diskCache, cachePolicy())
+                    onLoaded(image)
                 }
             }
         }
 
-        /** Turned as its EXIF orientation says, as cameras save photos sideways and leave the turn to the viewer. */
-        private fun decodeUpright(bytes: ByteArray): Bitmap? {
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        /**
+         * Decoded at the size [target] needs, then turned upright as its EXIF
+         * orientation says, as cameras save photos sideways and leave the turn to the viewer.
+         */
+        private fun decodeUpright(bytes: ByteArray, target: DecodeTarget): DecodedImage? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
             val orientation = runCatching {
                 ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            val isTurnedAQuarter = orientation in QUARTER_TURN_ORIENTATIONS
+            val naturalWidth = if (isTurnedAQuarter) bounds.outHeight else bounds.outWidth
+            val naturalHeight = if (isTurnedAQuarter) bounds.outWidth else bounds.outHeight
+            val scaleFactor = min(1f, target.scaleFactor(naturalWidth, naturalHeight))
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(scaleFactor) }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            // The decoder only skips pixels by powers of two: the rest is scaled along with the turn.
+            val remainingScale = scaleFactor * options.inSampleSize
+
+            return DecodedImage(upright(bitmap, orientation, remainingScale), naturalWidth, naturalHeight)
+        }
+
+        private val QUARTER_TURN_ORIENTATIONS = setOf(
+            ExifInterface.ORIENTATION_TRANSPOSE,
+            ExifInterface.ORIENTATION_ROTATE_90,
+            ExifInterface.ORIENTATION_TRANSVERSE,
+            ExifInterface.ORIENTATION_ROTATE_270,
+        )
+
+        /** Closer to 1, scaling saves too little memory for the time it takes. */
+        private const val MIN_WORTHWHILE_SCALE = 0.9f
+
+        /** The biggest power of two that leaves at least the pixels needed: the decoder skips the rest. */
+        private fun sampleSize(scaleFactor: Float): Int {
+            var sampleSize = 1
+            while (sampleSize * 2 * scaleFactor <= 1f) sampleSize *= 2
+
+            return sampleSize
+        }
+
+        private fun upright(bitmap: Bitmap, orientation: Int, scale: Float): Bitmap {
             val turn = Matrix().apply {
                 when (orientation) {
                     ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
@@ -660,6 +817,7 @@ class RemoteImageView(context: Context) : ImageView(context) {
                     ExifInterface.ORIENTATION_TRANSVERSE -> postRotate(270f).also { postScale(-1f, 1f) }
                     ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
                 }
+                if (scale < MIN_WORTHWHILE_SCALE) postScale(scale, scale)
             }
 
             if (turn.isIdentity) return bitmap
@@ -667,10 +825,24 @@ class RemoteImageView(context: Context) : ImageView(context) {
             return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
         }
 
-        private fun store(bitmap: Bitmap, downloadedBytes: ByteArray?, source: String, diskCache: ImageDiskCache, cachePolicy: String) {
+        /**
+         * A big image decoded for a view isn't kept: it would push out many small ones, like a list's. A package's
+         * whole one is, as before.
+         */
+        private fun store(
+            image: DecodedImage,
+            downloadedBytes: ByteArray?,
+            source: String,
+            target: DecodeTarget,
+            diskCache: ImageDiskCache,
+            cachePolicy: String,
+        ) {
             if (cachePolicy == "none") return
 
-            decodedImages.put(source, bitmap)
+            latestImages.put(source, WeakReference(image))
+            if (target == DecodeTarget.WHOLE || image.bitmap.byteCount <= decodedImages.maxSize() / 4) {
+                decodedImages.put(target.cacheKey(source), image)
+            }
             if (cachePolicy != "disk" || downloadedBytes == null || isInMemory(source)) return
 
             loader.execute { diskCache.write(source, downloadedBytes) }
@@ -686,17 +858,72 @@ class RemoteImageView(context: Context) : ImageView(context) {
             return URL(source).openStream().use { it.readBytes() }
         }
 
-        /** Decoded images, an eighth of the app's memory at most: one that comes back on screen shows at once. */
-        private val decodedImages = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
-            override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-        }
-
         val scaleTypes = mapOf(
             "cover" to ScaleType.CENTER_CROP,
             "contain" to ScaleType.FIT_CENTER,
             "stretch" to ScaleType.FIT_XY,
             "center" to ScaleType.CENTER_INSIDE,
         )
+    }
+}
+
+/** A picture decoded for a [DecodeTarget], with the size it has whole: the one layout uses. */
+private class DecodedImage(val bitmap: Bitmap, val naturalWidth: Int, val naturalHeight: Int) {
+    /**
+     * Enough pixels for the target, and at most twice as many: a small view doesn't hold on to an image decoded
+     * for a big one.
+     */
+    fun fits(target: DecodeTarget): Boolean {
+        val neededWidth = naturalWidth * min(1f, target.scaleFactor(naturalWidth, naturalHeight))
+
+        // A rounded layout can ask for a pixel or two more: not worth decoding again.
+        return bitmap.width >= (neededWidth * 0.98f).toInt() && bitmap.width <= neededWidth * 2
+    }
+}
+
+/**
+ * The pixels an image needs to look sharp in a view, and how the picture fills it. A view without a size yet
+ * (one that takes the picture's) gets the screen's.
+ */
+private data class DecodeTarget(
+    val pixelWidth: Int,
+    val pixelHeight: Int,
+    /** Covered (cover, stretch) rather than fitted (contain, and center, which shrinks a bigger picture). */
+    val fills: Boolean,
+) {
+    /** How much to shrink a picture of the natural size: 1 or more keeps it whole. */
+    fun scaleFactor(naturalWidth: Int, naturalHeight: Int): Float {
+        val widthRatio = pixelWidth.toFloat() / naturalWidth
+        val heightRatio = pixelHeight.toFloat() / naturalHeight
+
+        return if (fills) max(widthRatio, heightRatio) else min(widthRatio, heightRatio)
+    }
+
+    fun cacheKey(source: String) = "$source ${pixelWidth}x$pixelHeight $fills"
+
+    companion object {
+        val WHOLE = DecodeTarget(Int.MAX_VALUE, Int.MAX_VALUE, fills = false)
+
+        /** No bigger than the screen's longest side, whatever its shape. */
+        fun screen(metrics: DisplayMetrics): DecodeTarget {
+            val longestSide = max(metrics.widthPixels, metrics.heightPixels)
+
+            return DecodeTarget(longestSide, longestSide, fills = false)
+        }
+
+        /** With one side only (a column stretches an image that takes the picture's size), fitted to it. */
+        fun forView(width: Int, height: Int, scaleType: ImageView.ScaleType?, metrics: DisplayMetrics): DecodeTarget {
+            if (width == 0 && height == 0) return screen(metrics)
+            if (width == 0 || height == 0) {
+                val side = { length: Int -> if (length > 0) length else Int.MAX_VALUE }
+
+                return DecodeTarget(side(width), side(height), fills = false)
+            }
+
+            val fits = scaleType == ImageView.ScaleType.FIT_CENTER || scaleType == ImageView.ScaleType.CENTER_INSIDE
+
+            return DecodeTarget(width, height, fills = !fits)
+        }
     }
 }
 
