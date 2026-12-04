@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   CODEPOINTS_ASSET,
+  CODEPOINTS_PATH,
   FONT_ASSET,
-  fullFont,
+  FONT_PATH,
   MAX_SUBSET_ICONS,
   releaseAssets,
   writeReleaseAssets,
@@ -11,27 +12,24 @@ import {
 
 /**
  * Applied on its own once installed. Android gets the whole Material Symbols font, so debug builds draw
- * any icon on save; a production bundle then writes a release font with only the icons it names.
+ * any icon on save; a production bundle then writes release assets with only the icons it names.
  */
-export default async function symbols() {
-  const appDirectory = process.cwd()
-  const files = await fullFont(join(appDirectory, 'node_modules', '.cache', 'nativue-symbols'))
-
+export default function symbols() {
   return {
     name: '@nativue/symbols',
     resources: [
-      { source: files.font, ios: false, android: { type: 'assets', name: FONT_ASSET } },
-      { source: files.codepoints, ios: false, android: { type: 'assets', name: CODEPOINTS_ASSET } },
+      { source: FONT_PATH, ios: false, android: { type: 'assets', name: FONT_ASSET } },
+      { source: CODEPOINTS_PATH, ios: false, android: { type: 'assets', name: CODEPOINTS_ASSET } },
     ],
-    vite: releaseFontPlugin(files, join(appDirectory, 'android')),
+    vite: releaseAssetsPlugin(join(process.cwd(), 'android')),
   }
 }
 
-function releaseFontPlugin(files, androidDirectory) {
+function releaseAssetsPlugin(androidDirectory) {
   let isProduction = false
 
   return {
-    name: 'nativue-symbols-release-font',
+    name: 'nativue-symbols-release-assets',
     apply: 'build',
     configResolved(config) {
       isProduction = config.mode === 'production'
@@ -42,7 +40,7 @@ function releaseFontPlugin(files, androidDirectory) {
       const codes = Object.values(bundle)
         .filter((output) => output.type === 'chunk')
         .map((chunk) => chunk.code)
-      const assets = releaseAssets(files, codes)
+      const assets = releaseAssets(codes)
 
       if (!assets) {
         this.warn(

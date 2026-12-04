@@ -1,18 +1,17 @@
-// The font Android draws Material Symbols with: material-symbols' Outlined as TrueType (Android doesn't
-// read woff2), each icon's codepoint by name, and, for release builds, a copy with only the icons the
-// app's bundle names.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+// The font Android draws Material Symbols with: Google's Outlined font and its codepoints, in font/
+// (scripts/update-font.mjs), and, for release builds, a copy with only the icons the app's bundle names.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { Blob, Buffer as ShapingBuffer, Face, Font, shape } from 'harfbuzzjs'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const decompressWoff2 = require('wawoff2/decompress.js')
-const MATERIAL_SYMBOLS_DIRECTORY = dirname(require.resolve('material-symbols/package.json'))
 const SUBSETTER_PATH = join(dirname(require.resolve('harfbuzzjs')), 'harfbuzz-subset.wasm')
 
 export const FONT_ASSET = 'material_symbols.ttf'
 export const CODEPOINTS_ASSET = 'material_symbols.codepoints'
+export const FONT_PATH = fileURLToPath(new URL(`./font/${FONT_ASSET}`, import.meta.url))
+export const CODEPOINTS_PATH = fileURLToPath(new URL(`./font/${CODEPOINTS_ASSET}`, import.meta.url))
 // The axes <SystemIcon> doesn't set, at their defaults: a release font keeps only FILL and wght.
 const PINNED_AXES = { GRAD: 0, opsz: 24 }
 // harfbuzzjs' subsetter has a fixed 65 MB of memory, and past about a thousand icons it drops the
@@ -22,80 +21,10 @@ export const MAX_SUBSET_ICONS = 800
 const READ_ONLY = 2
 const QUOTED_NAME = /["'`]([a-z0-9_]+)["'`]/g
 
-function versionOf(packageJsonPath) {
-  return JSON.parse(readFileSync(packageJsonPath, 'utf8')).version
-}
-
-// This package's version too: a later one may make the files differently.
-function cacheKey() {
-  const ownVersion = versionOf(new URL('./package.json', import.meta.url))
-  const materialSymbolsVersion = versionOf(join(MATERIAL_SYMBOLS_DIRECTORY, 'package.json'))
-
-  return `${ownVersion}-${materialSymbolsVersion}`
-}
-
-// Written whole or not at all: a run cut short, or two at once, never leave half a file another reads.
-function writeFileAtomically(path, data) {
-  const temporaryPath = `${path}.${process.pid}.tmp`
-
-  writeFileSync(temporaryPath, data)
-  renameSync(temporaryPath, path)
-}
-
-function iconNames() {
-  const types = readFileSync(join(MATERIAL_SYMBOLS_DIRECTORY, 'index.d.ts'), 'utf8')
-  const list = types.match(/\[[\s\S]*?\]/)[0].replace(/,\s*\]$/, ']')
-
-  return JSON.parse(list)
-}
-
-/** "name hex" lines, as Google's .codepoints files: each name shaped into its glyph, then its codepoint. */
-function codepointLines(fontData) {
-  const font = new Font(new Face(new Blob(fontData)))
-  const codepointsByGlyph = new Map()
-
-  for (const codepoint of font.face.collectUnicodes()) {
-    codepointsByGlyph.set(font.nominalGlyph(codepoint), codepoint)
-  }
-
-  return iconNames()
-    .map((name) => {
-      const buffer = new ShapingBuffer()
-
-      buffer.addText(name)
-      buffer.guessSegmentProperties()
-      shape(font, buffer)
-
-      const [glyph, ...rest] = buffer.getGlyphInfos()
-      const codepoint = rest.length === 0 ? codepointsByGlyph.get(glyph.codepoint) : undefined
-
-      return codepoint && `${name} ${codepoint.toString(16)}`
-    })
-    .filter(Boolean)
-    .join('\n')
-}
-
-/** The whole font and its codepoints, made once per version under cacheDirectory. */
-export async function fullFont(cacheDirectory) {
-  const directory = join(cacheDirectory, cacheKey())
-  const font = join(directory, FONT_ASSET)
-  const codepoints = join(directory, CODEPOINTS_ASSET)
-
-  if (!existsSync(font) || !existsSync(codepoints)) {
-    const woff2 = readFileSync(join(MATERIAL_SYMBOLS_DIRECTORY, 'material-symbols-outlined.woff2'))
-    const fontData = Buffer.from(await decompressWoff2(woff2))
-
-    mkdirSync(directory, { recursive: true })
-    writeFileAtomically(codepoints, codepointLines(fontData))
-    writeFileAtomically(font, fontData)
-  }
-
-  return { font, codepoints }
-}
-
-export function readCodepoints(path) {
+/** Each name's codepoint; some names are aliases, sharing one. */
+export function readCodepoints() {
   return new Map(
-    readFileSync(path, 'utf8')
+    readFileSync(CODEPOINTS_PATH, 'utf8')
       .split('\n')
       .filter(Boolean)
       .map((line) => {
@@ -154,19 +83,27 @@ export function subsetFont(fontData, codepoints) {
  * A release build's font and codepoints, with only the icons the code names: a name left out has no
  * codepoint, so it shows nothing rather than the font's empty box. null: keep the whole font.
  */
-export function releaseAssets({ font, codepoints }, codes) {
-  const codepointsByName = readCodepoints(codepoints)
+export function releaseAssets(codes) {
+  const codepointsByName = readCodepoints()
   const used = usedCodepoints(codes, codepointsByName)
 
   if (used.length > MAX_SUBSET_ICONS) return null
 
-  const fontData = subsetFont(readFileSync(font), used)
+  const fontData = subsetFont(readFileSync(FONT_PATH), used)
   const usedSet = new Set(used)
   const lines = [...codepointsByName]
     .filter(([, codepoint]) => usedSet.has(codepoint))
     .map(([name, codepoint]) => `${name} ${codepoint.toString(16)}`)
 
   return fontData && { font: fontData, codepoints: lines.join('\n') }
+}
+
+// Written whole or not at all: a build cut short never leaves half a file a release build reads.
+function writeFileAtomically(path, data) {
+  const temporaryPath = `${path}.${process.pid}.tmp`
+
+  writeFileSync(temporaryPath, data)
+  renameSync(temporaryPath, path)
 }
 
 /**

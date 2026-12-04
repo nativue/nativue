@@ -28,12 +28,11 @@
   },
   "scripts": {
     "test": "node test/font.test.mjs",
-    "typecheck": "vue-tsc"
+    "typecheck": "vue-tsc",
+    "update-font": "node scripts/update-font.mjs"
   },
   "dependencies": {
-    "harfbuzzjs": "^1.6.4",
-    "material-symbols": "^0.50.0",
-    "wawoff2": "^2.0.1"
+    "harfbuzzjs": "^1.6.4"
   },
   "peerDependencies": {
     "@nativue/core": ">=0.23.1"
@@ -54,6 +53,7 @@
     "ios",
     "android/build.gradle.kts",
     "android/src",
+    "font",
     "plugin.mjs",
     "plugin.d.mts",
     "font.mjs"

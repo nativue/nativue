@@ -51,8 +51,10 @@ themselves.
 
 ## The Android font
 
-Android has no icons of its own: the package's plugin, applied once it's installed, adds
-[material-symbols](https://www.npmjs.com/package/material-symbols)' Outlined font to the app.
+Android has no icons of its own: the package's plugin, applied once it's installed, adds Google's
+Material Symbols Outlined font to the app. The package ships it in `font/`, downloaded from
+[google/material-design-icons](https://github.com/google/material-design-icons/tree/master/variablefont)
+at the commit in `font/source.json`, with each file's SHA-256.
 
 - Debug builds get the whole font, about 10 MB, so any icon shows on save.
 - Release builds get a copy with only the icons the app's code names, a few KB: the production bundle
@@ -69,3 +71,14 @@ The release font goes to the `release` build type. Other build types that aren't
 `staging`) keep the whole font. After removing the package, delete
 `android/app/src/release/assets/material_symbols.*`: prebuild leaves that folder to the production
 bundle.
+
+## Updating the font
+
+Take the commit of Google's latest "Update Symbols" in `variablefont/`, then:
+
+```sh
+npm run update-font -w @nativue/symbols -- <full commit sha>
+```
+
+It downloads the font and its codepoints at that commit, records their SHA-256 (the tests check
+them), and regenerates `src/material-symbols.ts`, the names `android` accepts.

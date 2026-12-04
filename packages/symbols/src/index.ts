@@ -1,7 +1,9 @@
 // The platform's own icons, named for each: an SF Symbol on iOS, a Material Symbol on Android.
 import { defineComponent, h, Platform, type PropType } from '@nativue/core'
 import type { DrawnIcon } from '@nativue/core/router'
-import type { MaterialSymbol } from 'material-symbols'
+import type { MaterialSymbol } from './material-symbols'
+
+export type { MaterialSymbol }
 
 /** One name for both, or each platform's: `{ ios: 'house', android: 'home' }`. */
 export type SystemIconName = string | { ios: string; android: MaterialSymbol }
