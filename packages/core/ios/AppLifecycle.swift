@@ -90,12 +90,20 @@ public final class NativueAppDelegate: NSObject, UIApplicationDelegate, UNUserNo
         lifecycleListeners.forEach { $0.didFailToRegisterForRemoteNotifications(error: error) }
     }
 
+    /// With a completion handler, not async: iOS would send userInfo, which isn't Sendable, to the main actor.
     public func application(
         _ application: UIApplication,
-        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
-    ) async -> UIBackgroundFetchResult {
-        let results = await answers(from: lifecycleListeners) { await $0.didReceiveRemoteNotification(userInfo) }
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        Task {
+            let results = await answers(from: lifecycleListeners) { await $0.didReceiveRemoteNotification(userInfo) }
 
+            completionHandler(Self.fetchResult(of: results))
+        }
+    }
+
+    private static func fetchResult(of results: [UIBackgroundFetchResult]) -> UIBackgroundFetchResult {
         if results.contains(.newData) { return .newData }
         if results.contains(.failed) { return .failed }
 

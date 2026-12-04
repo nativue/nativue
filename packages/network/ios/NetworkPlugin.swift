@@ -3,8 +3,8 @@ import Nativue
 import Network
 
 /// Network (src/index.ts): the system's path monitor, watching from the start, so getState answers at once
-/// and each change reaches JavaScript as network.change.
-public final class NetworkPlugin: NativuePlugin {
+/// and each change reaches JavaScript as network.change. Sendable: its queue owns its state.
+public final class NetworkPlugin: NativuePlugin, @unchecked Sendable {
     private let monitor = NWPathMonitor()
     /// Owns everything below.
     private let queue = DispatchQueue(label: "nativue.network")
