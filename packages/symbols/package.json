@@ -36,7 +36,7 @@
     "harfbuzzjs": "^1.6.4"
   },
   "peerDependencies": {
-    "@nativue/core": ">=0.23.1"
+    "@nativue/core": ">=0.24.0"
   },
   "nativue": {
     "plugin": "./plugin.mjs",
