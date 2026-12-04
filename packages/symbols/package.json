@@ -1,6 +1,6 @@
 {
   "name": "@nativue/symbols",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The platform's own icons in nativue apps: SF Symbols on iOS, Material Symbols on Android",
   "keywords": [
     "vue",
