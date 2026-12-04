@@ -29,7 +29,8 @@
   "scripts": {
     "test": "node test/font.test.mjs",
     "typecheck": "vue-tsc",
-    "update-font": "node scripts/update-font.mjs"
+    "update-font": "node scripts/update-font.mjs",
+    "generate-types": "node scripts/generate-types.mjs"
   },
   "dependencies": {
     "harfbuzzjs": "^1.6.4"

@@ -7,7 +7,7 @@ public final class SymbolsPlugin: NativuePlugin {
     public init() {}
 
     public func register(in registry: PluginRegistry) {
-        registry.addView("SystemIcon") { _ in SystemIconView() }
+        registry.addView("SystemIcon") { sendEvent in SystemIconView(sendEvent: sendEvent) }
     }
 }
 
@@ -17,11 +17,13 @@ final class SystemIconView: UIImageView, PluginView {
         "semibold": .semibold, "bold": .bold, "heavy": .heavy, "black": .black,
     ]
 
+    private let sendEvent: PluginRegistry.SendEvent
     private var name: String?
     private var size: CGFloat = 24
     private var weight: UIImage.SymbolWeight = .regular
 
-    init() {
+    init(sendEvent: @escaping PluginRegistry.SendEvent) {
+        self.sendEvent = sendEvent
         super.init(frame: .zero)
         // Some symbols are larger than their point size: scaled to fit the box, as Android draws them.
         contentMode = .scaleAspectFit
@@ -42,6 +44,7 @@ final class SystemIconView: UIImageView, PluginView {
         default: return
         }
         updateImage()
+        if key == "name", let name, image == nil { sendEvent("missingsymbol", name) }
     }
 
     private func updateImage() {

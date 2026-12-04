@@ -1,12 +1,16 @@
 // The platform's own icons, named for each: an SF Symbol on iOS, a Material Symbol on Android.
 import { defineComponent, h, Platform, type PropType } from '@nativue/core'
 import type { DrawnIcon } from '@nativue/core/router'
-import type { MaterialSymbol } from './material-symbols'
+import type { MaterialSymbol, SFSymbol, SharedSymbol } from './names'
 
-export type { MaterialSymbol }
+export type { MaterialSymbol, SFSymbol, SharedSymbol }
 
-/** One name for both, or each platform's: `{ ios: 'house', android: 'home' }`. */
-export type SystemIconName = string | { ios: string; android: MaterialSymbol }
+/**
+ * Each platform's name, `{ ios: 'house', android: 'home' }`, or one both have: `'star'`, which may be a
+ * different icon on each. An SF Symbol newer than the phone's iOS, or a Material Symbol an Android
+ * release font left out, shows nothing and warns in the console.
+ */
+export type SystemIconName = SharedSymbol | { ios: SFSymbol; android: MaterialSymbol }
 
 /** As fontWeight's names; Material Symbols go from 100 to 700, so heavy and black are bold there. */
 export type SystemIconWeight =
@@ -20,6 +24,14 @@ export interface SystemIconOptions {
 
 function platformName(name: SystemIconName): string {
   return typeof name === 'string' ? name : name[Platform.OS]
+}
+
+// An SF Symbol newer than the phone's iOS, or a Material Symbol an Android release font left out.
+function warnMissing(name: string) {
+  const system =
+    Platform.OS === 'ios' ? `iOS ${Platform.Version}` : `Android API ${Platform.Version}`
+
+  console.warn(`<SystemIcon>: "${name}" doesn't exist on ${system}: it shows nothing`)
 }
 
 /**
@@ -49,6 +61,7 @@ export const SystemIcon = defineComponent({
         weight: props.weight,
         style: { width: props.size, height: props.size },
         'aria-hidden': true,
+        onMissingSymbol: warnMissing,
       })
   },
 })

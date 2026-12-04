@@ -7,10 +7,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
 import dev.nativue.PluginView
+import dev.nativue.SendEvent
 import dev.nativue.androidColor
 
 /** <SystemIcon> on Android: a Material Symbol, drawn from the font. */
-internal class SystemIconView(context: Context) : View(context), PluginView {
+internal class SystemIconView(context: Context, private val sendEvent: SendEvent) : View(context), PluginView {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor(resources.configuration) }
     private var color: Int? = null
     private var name: String? = null
@@ -32,6 +33,7 @@ internal class SystemIconView(context: Context) : View(context), PluginView {
             else -> return
         }
         text = name?.let { MaterialSymbols.text(context, it) }
+        if (key == "name" && name != null && text == null) sendEvent("missingsymbol", name)
         MaterialSymbols.style(context, paint, size * resources.displayMetrics.density, fill, weight)
         invalidate()
     }
