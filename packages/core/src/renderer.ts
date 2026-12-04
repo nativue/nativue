@@ -22,6 +22,7 @@ import { animatedEventMapping, animatedStyleBinding, isAnimatedEvent } from './a
 import { Appearance } from './appearance'
 import { COLOR_PROPERTIES, processColor } from './colors'
 import { FlatListComponent, ImageBackground, Pressable, Swipeable } from './components'
+import { addDevTools, createDevTools, isDevelopment } from './dev-tools'
 import { processBackgroundImage } from './gradients'
 import { StatusBar } from './status-bar'
 import type { LayoutAnimationConfig, Style } from './types'
@@ -72,6 +73,8 @@ interface Node {
   typedText?: string
   /** A drawn view's style from its own props (<svg width height>): under its class and style. */
   baseStyle?: Style
+  /** <Button title>, for the dev tools to find it by what it says. */
+  title?: string
 }
 
 /** An element inside a drawn view, or the view itself, as its package sees it. */
@@ -549,7 +552,10 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
     // :on-pan="..." (v-bind, used for Animated.event) arrives kebab-case.
     else if (isEventProp(camelize(key))) {
       patchEventHandler(element, camelize(key), previousValue, nextValue, component ?? null)
-    } else native.setProp(element.id, camelize(key), nativePropValue(key, nextValue) ?? null) // keyboard-type -> keyboardType
+    } else {
+      if (key === 'title') element.title = nextValue ?? undefined
+      native.setProp(element.id, camelize(key), nativePropValue(key, nextValue) ?? null) // keyboard-type -> keyboardType
+    }
   },
 })
 
@@ -678,6 +684,17 @@ function nativeModelValue(value: unknown): unknown {
 }
 
 const rootNode: Node = { id: 0, type: 'root', parent: null, children: [], text: '' }
+
+if (isDevelopment) {
+  addDevTools(
+    createDevTools({
+      root: rootNode,
+      isNative: isNativeNode,
+      isPressable: (node) => Boolean(eventHandlersByNodeId[node.id]?.press),
+      styleOf: combinedStyle,
+    }),
+  )
+}
 
 // Errors in templates, setup, hooks and handlers: shown natively, with where they happened (in
 // development, Vue's `info` reads like "native event handler").

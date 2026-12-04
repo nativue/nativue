@@ -111,6 +111,27 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   `trace`, `table`, `dir` and `group` calls; `warn`, `error` and `assert` stay.
 - Accessibility: `role` and `aria-*` attributes (`aria-label`, `aria-hidden`...) on any component.
 
+## Checking your work
+
+Check as much as the change needs, no more:
+
+- Always: `npm run typecheck`.
+- When the dev server is running (`npm run ios` or `npm run android`, which the user may have open):
+  `npx nativue logs` shows what the app printed, its red screens (runtime errors, with their stack in
+  your files) and the bundler's errors (a `.vue` file that doesn't compile). Its last 500 messages.
+- When the change is about what the screen shows, or something doesn't add up: `npx nativue tree`
+  lists the views with their text, `aria-label`, style and what's pressable. Cheap: try it first. It
+  has every mounted screen: in a stack, the one on top comes last, after the ones under it; other
+  tabs that were opened show too.
+- Only when the layout itself is the question (spacing, alignment, overlap) and `tree` can't answer:
+  `npx nativue screenshot ios` (or `android`) saves the screen and prints the PNG's path.
+
+To get to a screen and use it: `npx nativue navigate /items/42` opens a route, `npx nativue press
+"Save"` presses what says it (its text, `aria-label` or a `<Button>`'s title, or a part of it that only one
+has), as a tap would; when it finds nothing, it lists what's pressable. Tab bars and header buttons are native: reach their screens
+with `navigate`. `npx nativue reload` reloads the app. With both apps connected, add
+`--platform ios` or `--platform android` to `tree`, `press` and `navigate`.
+
 ## Project
 
 - `@/` points at `src/`. Shared components go in `src/components`, everything else in `src/lib`.
@@ -168,7 +189,6 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   `native/extensions/<name>/`: plain Swift files, plus a `nativue.json` with its `ios.target` (`type`,
   `bundleIdSuffix`). See the docs' "iOS app extensions". `ios.appGroups` in `nativue.config.ts`
   shares data with it.
-- Check changes with `npm run typecheck`.
 - `ios/` and `android/` are generated from `nativue.config.ts` (name, scheme, ids, version,
   buildNumber, icon, splash, `ios.infoPlist`, `ios.entitlements`, `android.permissions`,
   `android.blockedPermissions`, `android.adaptiveIcon`, `android.signing`, `android.gradle`,

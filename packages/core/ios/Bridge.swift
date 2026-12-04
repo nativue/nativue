@@ -63,9 +63,6 @@ final class Bridge {
     /// The bundle running now, for the error overlay's Reload.
     private var bundle = Data()
     private let errorOverlay = ErrorOverlay()
-    #if DEBUG
-    private let downloadBanner = DownloadBanner()
-    #endif
     private let pluginRegistry: PluginRegistry
 
     init(plugins: [NativuePlugin]) {
@@ -314,20 +311,22 @@ final class Bridge {
     }
 
     @MainActor private func download(_ url: URL) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        let banner = DownloadBanner()
+
+        return try await withCheckedThrowingContinuation { continuation in
             var observation: NSKeyValueObservation?
-            let task = URLSession.shared.dataTask(with: url) { [unowned self] data, _, error in
+            let task = URLSession.shared.dataTask(with: url) { data, _, error in
                 DispatchQueue.main.async {
                     observation?.invalidate()
-                    self.downloadBanner.hide()
+                    banner.hide()
                     if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: error!) }
                 }
             }
-            observation = task.observe(\.countOfBytesReceived) { [unowned self] task, _ in
+            observation = task.observe(\.countOfBytesReceived) { task, _ in
                 let progress = Double(task.countOfBytesReceived) / Double(max(task.countOfBytesExpectedToReceive, 1))
-                DispatchQueue.main.async { self.downloadBanner.show(progress: progress) }
+                DispatchQueue.main.async { banner.show(progress: progress) }
             }
-            downloadBanner.show(progress: 0)
+            banner.show(progress: 0)
             task.resume()
         }
     }
@@ -504,7 +503,7 @@ final class Bridge {
 
         #if DEBUG
         Task { @MainActor [unowned self] in
-            let details = await symbolicated(details)
+            let details = await symbolicated(message: message, details: details)
             splashScreen.hide()
             errorOverlay.show(message: message, details: details) { [unowned self] in run(bundle) }
         }
@@ -512,17 +511,19 @@ final class Bridge {
     }
 
     #if DEBUG
-    /// The dev server maps main.bundle.js lines back to the app's files with the bundle's source map.
-    /// Without a dev server, the stack stays as it is.
-    private func symbolicated(_ text: String) async -> String {
-        var request = URLRequest(url: Self.devServerURL.appendingPathComponent("symbolicate"), timeoutInterval: 2)
+    /// The dev server maps main.bundle.js lines back to the app's files with the bundle's source map, and
+    /// keeps the error for `nativue logs`. Without a dev server, the stack stays as it is.
+    private func symbolicated(message: String, details: String) async -> String {
+        var request = URLRequest(url: Self.devServerURL.appendingPathComponent("red-screen"), timeoutInterval: 2)
         request.httpMethod = "POST"
-        request.httpBody = Data(text.utf8)
+        request.httpBody = try? JSONSerialization.data(
+            withJSONObject: ["platform": "ios", "message": message, "details": details]
+        )
 
         guard
             let (data, response) = try? await URLSession.shared.data(for: request),
             (response as? HTTPURLResponse)?.statusCode == 200
-        else { return text }
+        else { return details }
 
         return String(decoding: data, as: UTF8.self)
     }

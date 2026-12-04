@@ -1,6 +1,7 @@
 import UIKit
 
 /// Development only: a strip at the top of the screen while the app downloads the dev server's bundle.
+@MainActor
 final class DownloadBanner {
     private var window: UIWindow?
     private let label = UILabel()

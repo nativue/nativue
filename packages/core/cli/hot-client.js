@@ -218,6 +218,24 @@
     console.log(`[nativue] hot updated ${changedIds.join(', ')}`)
   }
 
+  // A dev server command (`nativue tree`, `press`, `navigate`): the app on the platform asked, or any.
+  async function runCommand({ id, name, args, platform }) {
+    if (platform && platform !== __native.platform()) return
+
+    const answer = { id, platform: __native.platform() }
+    let body
+    try {
+      const tool = globalThis.__nativueDevTools?.[name]
+      if (!tool) throw new Error(`The app doesn't know the command ${name}`)
+
+      body = JSON.stringify({ ...answer, result: await tool(...args) })
+    } catch (error) {
+      body = JSON.stringify({ ...answer, error: error?.message ?? String(error) })
+    }
+
+    fetch(`${serverURL}/command-result`, { method: 'POST', body }).catch(() => {})
+  }
+
   function notifyListeners(event, data) {
     for (const listeners of listenersById.values()) {
       for (const listener of listeners) if (listener.event === event) listener.callback(data)
@@ -244,6 +262,7 @@
   globalThis.__hotUpdate = (json) => {
     const update = JSON.parse(json)
     if (update.type === 'custom') return notifyListeners(update.event, update.data)
+    if (update.type === 'nativue:command') return runCommand(update)
     if (update.clientId !== clientId) return
 
     send('nativue:received')

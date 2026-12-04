@@ -246,6 +246,7 @@ private final class LocationUpdates: NSObject, CLLocationManagerDelegate {
 /// Waits for the user's answer to a prompt. iOS calls the delegate only when the status changes, so
 /// "Keep only while using" is the app coming back to the front, and a prompt iOS doesn't show (always
 /// asked before) is the app never leaving it.
+@MainActor
 private final class AuthorizationPrompt: NSObject, CLLocationManagerDelegate {
     private let manager: CLLocationManager
     private let initialStatus: CLAuthorizationStatus
@@ -257,7 +258,6 @@ private final class AuthorizationPrompt: NSObject, CLLocationManagerDelegate {
         initialStatus = manager.authorizationStatus
     }
 
-    @MainActor
     func answer(_ ask: () -> Void) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             var hasLeftApp = false
@@ -275,7 +275,7 @@ private final class AuthorizationPrompt: NSObject, CLLocationManagerDelegate {
                     hasLeftApp = true
                 },
                 NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                    self?.finish?()
+                    MainActor.assumeIsolated { self?.finish?() }
                 },
             ]
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -286,7 +286,10 @@ private final class AuthorizationPrompt: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if manager.authorizationStatus != initialStatus { finish?() }
+    /// The manager calls it on the thread that created it: the main one.
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            if manager.authorizationStatus != initialStatus { finish?() }
+        }
     }
 }

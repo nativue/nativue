@@ -30,6 +30,7 @@ import { processColor } from './colors'
 import { FOCUS_KEY, useIsFocused } from './focus'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
+import { addDevTools, isDevelopment } from './dev-tools'
 import { createApp } from './renderer'
 
 export type Params = Record<string, string | string[]>
@@ -877,6 +878,7 @@ export function createRouterApp(routeFiles: RouteFiles) {
   const { chain, target } = resolveHref('/')
   rootEntry = createEntry(layoutsByDirectory.get('')!, chain.slice(1), target)
   if (globalThis.__NATIVUE_HOT__) keepNavigationAcrossReloads()
+  if (isDevelopment) addDevTools({ navigate: router.navigate })
 
   return createApp(defineComponent(() => () => h(LayoutContent, { entry: rootEntry })))
 }

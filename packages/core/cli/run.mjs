@@ -3,7 +3,7 @@
 // name or id (a simulator, an emulator or a phone), or alone, the first phone connected.
 import { execFileSync, spawn } from 'node:child_process'
 import { X509Certificate } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -348,4 +348,27 @@ export async function runOnAndroid({ device: requested, port } = {}) {
 
   step(`Opening ${appId} on ${device}`)
   run(adb, ['-s', device, 'shell', 'am', 'start', '-n', launcherActivity])
+}
+
+// ---------- Screenshots ----------
+
+/** `nativue screenshot ios`: the booted simulator's screen, as a PNG. */
+export function screenshotIOS(path) {
+  run('xcrun', ['simctl', 'io', 'booted', 'screenshot', path])
+}
+
+/** `nativue screenshot android`: the first emulator's or phone's screen, as a PNG. */
+export function screenshotAndroid(path) {
+  const adb = `${androidSdkPath()}/platform-tools/adb`
+  const [device] = connectedDevices(adb)
+  if (!device) throw new Error('No Android emulator or phone is connected.')
+
+  const file = openSync(path, 'w')
+  try {
+    execFileSync(adb, ['-s', device.serial, 'exec-out', 'screencap', '-p'], {
+      stdio: ['ignore', file, 'inherit'],
+    })
+  } finally {
+    closeSync(file)
+  }
 }

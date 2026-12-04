@@ -40,6 +40,7 @@ import com.facebook.yoga.YogaPositionType
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -579,22 +580,26 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         if (!isDebuggable) return
 
         thread {
-            val symbolicatedDetails = symbolicated(details)
+            val symbolicatedDetails = symbolicated(message, details)
             mainHandler.post { errorOverlay.show(message, symbolicatedDetails) { run(bundle) } }
         }
     }
 
-    /** The dev server maps the stack to the app's files; without it, the bundle's lines stay. */
-    private fun symbolicated(text: String): String = runCatching {
-        val connection = URL("$devServerURL/symbolicate").openConnection() as HttpURLConnection
+    /**
+     * The dev server maps the stack to the app's files, and keeps the error for `nativue logs`; without
+     * it, the bundle's lines stay.
+     */
+    private fun symbolicated(message: String, details: String): String = runCatching {
+        val connection = URL("$devServerURL/red-screen").openConnection() as HttpURLConnection
+        val body = JSONObject().put("platform", "android").put("message", message).put("details", details)
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.connectTimeout = SYMBOLICATE_TIMEOUT_MS
         connection.readTimeout = SYMBOLICATE_TIMEOUT_MS
-        connection.outputStream.use { it.write(text.toByteArray()) }
+        connection.outputStream.use { it.write(body.toString().toByteArray()) }
 
         connection.inputStream.reader().use { it.readText() }
-    }.getOrDefault(text)
+    }.getOrDefault(details)
 
     // ---------- Development ----------
 

@@ -37,6 +37,9 @@ const count = ref(0)
 - **Hot reload:** save a file and the app updates, keeping its screens and state, on simulators,
   emulators and phones.
 - **Dev tooling:** errors show on a red screen, with the stack mapped to your files.
+- **Built for coding agents:** every app ships an `AGENTS.md` with the rules for nativue code, and
+  agents check their work in the running app: `nativue logs`, `tree`, `press`, `navigate` and
+  `screenshot`.
 - **Your own native code:** packages can add native functions and views, in Swift and Kotlin.
 
 ## Requirements
