@@ -4,6 +4,7 @@
   "bootstrap-sha": "bfb733a5fb04831a55ecef863ddba05213e472ca",
   "include-component-in-tag": true,
   "bump-minor-pre-major": true,
+  "initial-version": "0.1.0",
   "packages": {
     "packages/auth-session": {
       "component": "auth-session"
