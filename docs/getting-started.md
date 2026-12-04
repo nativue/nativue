@@ -113,6 +113,23 @@ export default function setup(app: App) {
 }
 ```
 
+### Look at the app from the terminal
+
+With the dev server running, these commands look at the app and drive it, which is how coding agents
+check their work:
+
+| Command                                 | What it does                                                   |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `npx nativue logs`                      | what the app printed, its red screens and the bundler's errors |
+| `npx nativue tree`                      | the screen's views: type, text, label, style, pressable        |
+| `npx nativue screenshot ios \| android` | saves the screen as a PNG and prints its path                  |
+| `npx nativue navigate /items/42`        | opens a route                                                  |
+| `npx nativue press "Save"`              | presses what shows that text, `aria-label` or `<Button>` title |
+| `npx nativue reload`                    | reloads every connected app                                    |
+
+With both apps connected, `--platform ios` or `--platform android` picks one for `tree`, `press` and
+`navigate`. `screenshot` reads the booted iOS simulator, or the first Android device `adb` sees.
+
 ## Errors
 
 In development, an error shows on a red screen with its message and stack, mapped to your source

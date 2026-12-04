@@ -32,6 +32,8 @@ declare global {
   var console: ReturnType<typeof createConsole>
   /** Development: the hot client's, sending what the console prints to the dev server. */
   var __nativueOnLog: ((level: LogLevel, text: string) => void) | undefined
+  /** Development: what the dev server's commands (`nativue tree`, `press`, `navigate`) call. */
+  var __nativueDevTools: Record<string, (...args: never[]) => unknown> | undefined
 
   function setTimeout<Args extends unknown[]>(
     callback: (...args: Args) => void,

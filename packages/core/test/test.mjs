@@ -628,6 +628,26 @@ await waitForPressRelease()
 assert.equal(viewsById[customPressableId].style.backgroundColor, null) // removed: native resets it
 assert.ok(tapCount(3))
 
+// The dev tools (`nativue tree`, `nativue press`): the tree as JavaScript has it, and presses by what a
+// control says, its case and spacing aside.
+const devTools = globalThis.__nativueDevTools
+
+function inspectedViews(views) {
+  return views.flatMap((view) => [view, ...inspectedViews(view.children ?? [])])
+}
+
+const inspectedButton = inspectedViews(devTools.tree()).find(
+  (view) => view.type === 'Button' && view.text === 'System button',
+)
+assert.deepEqual(inspectedButton.pressable, true)
+assert.equal(devTools.press('  system   BUTTON '), 'System button')
+assert.equal(devTools.press('Custom Press'), 'Custom Pressable')
+await settle()
+assert.ok(tapCount(5))
+assert.throws(() => devTools.press('Nothing like this'), /Nothing pressable is named/)
+assert.throws(() => devTools.press('  '), /Name what to press/)
+assert.throws(() => devTools.press('button'), /could be .*"Primary button".*"System button"/)
+
 // Accessibility: role, alt and aria-* reach native together. A Pressable is a button.
 assert.deepEqual(viewsById[customPressableId].props.accessibility, { role: 'button' })
 const sectionTitle = renderedViewIds(componentsId)

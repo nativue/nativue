@@ -11,7 +11,16 @@
 //                                    keeps going as `nativue dev` (unless one is already running);
 //                                    --device for a phone, --device <name or id> for a given one;
 //                                    --no-dev only opens the app
-import { build, createServer, loadConfigFromFile, transformWithOxc } from 'vite'
+// With a dev server running, to look at the app and drive it (what coding agents check their work with):
+//   nativue reload                 reloads every connected app
+//   nativue logs                   what the apps printed, their red screens and the bundler's errors
+//   nativue tree                   the screen's views: type, text, label, style, what's pressable
+//   nativue press <text or label>  presses what says it, as a tap would
+//   nativue navigate <path>        opens a route, e.g. /items/42
+//   nativue screenshot <ios | android> [--output file.png]
+//                                  saves the simulator's or emulator's screen and prints its path
+//   tree, press and navigate take --platform ios | android when both apps are connected
+import { build, createLogger, createServer, loadConfigFromFile, transformWithOxc } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import http from 'node:http'
 import net from 'node:net'
@@ -19,7 +28,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, watch }
 import { randomUUID } from 'node:crypto'
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { styleText } from 'node:util'
+import { stripVTControlCharacters, styleText } from 'node:util'
+import { APP_COMMANDS, runAppCommand } from './app-commands.mjs'
 import { compileToBytecode } from './hermes.mjs'
 import { hotPrelude } from './hot-prelude.mjs'
 import { resolvePlugins } from './plugins.mjs'
@@ -29,6 +39,7 @@ import { createSymbolicator, framedFiles } from './symbolicate.mjs'
 
 const PORT = 40836 // 0x9F84, from #0E9F84, the nativue green
 const MAX_POST_LENGTH = 1_000_000 // characters, of what the app posts: a stack, console output
+const MAX_COMMAND_RESULT_LENGTH = 50_000_000 // characters: `nativue tree` of a long list
 const LOG_COLORS = { info: 'blue', debug: 'gray', warn: 'yellow', error: 'red' }
 const PLATFORM_WIDTH = 'android'.length
 const BUNDLE_DIRECTORY = 'ios/App'
@@ -36,6 +47,10 @@ const BUNDLE_PATH = `${BUNDLE_DIRECTORY}/main.bundle.js`
 const ANDROID_ASSETS_DIRECTORY = 'android/app/src/main/assets'
 const KEEPALIVE_INTERVAL_MS = 15000
 const UNANSWERED_UPDATE_TIMEOUT_MS = 10000
+const COMMAND_TIMEOUT_MS = 5000
+// What `nativue logs` shows: the app's console, its errors and the bundler's, last ones first kept.
+const MAX_RECENT_LOGS = 500
+const recentLogs = []
 // What a release build leaves out: logs slow the JavaScript thread and land in the device's log, which
 // Android keeps readable. warn, error and assert stay, for problems in the field.
 const DEVELOPMENT_CONSOLE_METHODS = [
@@ -286,6 +301,7 @@ async function dev() {
   })
   const vite = await createServer({
     ...config,
+    customLogger: rememberingLogger(),
     experimental: { bundledDev: true },
     server: { host: '127.0.0.1', port: PORT + 1, watch: {} },
     build: {
@@ -440,12 +456,23 @@ async function dev() {
     return symbolicateFrames(text)
   }
 
-  // The app posts an error's stack; it gets it back pointing at the app's files.
+  // An app built before /red-screen posts the stack alone; it gets it back pointing at the app's files.
   async function handleSymbolicate(request, response) {
     const text = await symbolicate(await readBody(request))
 
     response.writeHead(200, { 'Content-Type': 'text/plain' })
     response.end(text)
+  }
+
+  // The error a red screen shows: printed, kept for `nativue logs`, and its stack sent back pointing at
+  // the app's files.
+  async function handleRedScreen(request, response) {
+    const { platform, message, details } = JSON.parse(await readBody(request))
+    const symbolicatedDetails = await symbolicate(details)
+
+    printLog(platform, 'error', `red screen: ${message}\n${symbolicatedDetails}`)
+    response.writeHead(200, { 'Content-Type': 'text/plain' })
+    response.end(symbolicatedDetails)
   }
 
   // What the app's console prints (hot-client.js).
@@ -459,12 +486,86 @@ async function dev() {
     response.writeHead(204).end()
   }
 
+  function handleReload(_request, response) {
+    reloadApps()
+    response.writeHead(204).end()
+  }
+
+  function handleRecentLogs(_request, response) {
+    const text = recentLogs.map(({ platform, level, text }) => `${platform} ${level}: ${text}`)
+
+    response.writeHead(200, { 'Content-Type': 'text/plain' })
+    response.end(text.join('\n'))
+  }
+
+  const pendingCommands = new Map()
+
+  // Asks the connected apps (or the one on `platform`) to run a dev tool: the first answer wins.
+  // Asks one app, so a press never happens twice: with several connected, the caller names the platform.
+  function runInApp({ name, args = [], platform }) {
+    if (connectedApps.size === 0) {
+      return Promise.reject(
+        new Error('No app is connected: open it with `npm run ios` or `npm run android`.'),
+      )
+    }
+    if (connectedApps.size > 1 && !platform) {
+      return Promise.reject(
+        new Error(
+          `${connectedApps.size} apps are connected: pick one with --platform ios or --platform android.`,
+        ),
+      )
+    }
+
+    const id = randomUUID()
+
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingCommands.delete(id)
+        reject(new Error(`No app${platform ? ` on ${platform}` : ''} answered.`))
+      }, COMMAND_TIMEOUT_MS)
+
+      pendingCommands.set(id, { resolve, timer })
+      sendToApps(
+        `data: hot ${JSON.stringify({ type: 'nativue:command', id, name, args, platform })}\n\n`,
+      )
+    })
+  }
+
+  async function handleCommand(request, response) {
+    try {
+      const answer = await runInApp(JSON.parse(await readBody(request)))
+
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(answer))
+    } catch (error) {
+      response.writeHead(503, { 'Content-Type': 'text/plain' })
+      response.end(error.message)
+    }
+  }
+
+  async function handleCommandResult(request, response) {
+    const answer = JSON.parse(await readBody(request, MAX_COMMAND_RESULT_LENGTH))
+    const pending = pendingCommands.get(answer.id)
+
+    if (pending) {
+      clearTimeout(pending.timer)
+      pendingCommands.delete(answer.id)
+      pending.resolve(answer)
+    }
+    response.writeHead(204).end()
+  }
+
   const routes = {
     '/events': handleEvents,
     '/bundle.js': handleBundle,
     '/hot': handleHotMessage,
     '/symbolicate': handleSymbolicate,
+    '/red-screen': handleRedScreen,
     '/log': handleLog,
+    '/reload': handleReload,
+    '/logs': handleRecentLogs,
+    '/command': handleCommand,
+    '/command-result': handleCommandResult,
   }
 
   http
@@ -474,7 +575,8 @@ async function dev() {
         response.writeHead(400).end() // an aborted or oversized post: never take the server down
       })
     })
-    // Limitation: Every interface, so phones reach it, and anyone on the network can download the bundle.
+    // Limitation: Every interface, so phones reach it, and anyone on the network can download the bundle
+    // and drive the app (/command).
     .listen(PORT, () => console.log(`dev server: http://localhost:${PORT}`))
 
   if (process.stdin.isTTY) {
@@ -507,8 +609,36 @@ async function dev() {
   setInterval(() => sendToApps(':\n\n'), KEEPALIVE_INTERVAL_MS)
 }
 
+function rememberLog(platform, level, text) {
+  recentLogs.push({ platform, level, text })
+  if (recentLogs.length > MAX_RECENT_LOGS) recentLogs.shift()
+}
+
+// Vite's errors and warnings (a .vue file that doesn't compile) also go to `nativue logs`.
+function rememberingLogger() {
+  const logger = createLogger()
+  const rememberedOnce = new Set()
+  const levelByMethod = { warn: 'warn', warnOnce: 'warn', error: 'error' }
+
+  for (const [method, level] of Object.entries(levelByMethod)) {
+    const log = logger[method]
+
+    logger[method] = (message, options) => {
+      const isRepeated = method === 'warnOnce' && rememberedOnce.has(message)
+
+      if (!isRepeated) rememberLog('vite', level, stripVTControlCharacters(message))
+      if (method === 'warnOnce') rememberedOnce.add(message)
+      log(message, options)
+    }
+  }
+
+  return logger
+}
+
 /** Each line after the first starts under the first's text, past the platform. */
 function printLog(platform, level, text) {
+  rememberLog(platform, level, text)
+
   const color = LOG_COLORS[level]
   const aligned = text.replaceAll('\n', `\n${' '.repeat(PLATFORM_WIDTH + 1)}`)
 
@@ -517,11 +647,11 @@ function printLog(platform, level, text) {
   )
 }
 
-async function readBody(request) {
+async function readBody(request, maxLength = MAX_POST_LENGTH) {
   let text = ''
   for await (const chunk of request) {
     text += chunk
-    if (text.length > MAX_POST_LENGTH) throw new Error('body too long')
+    if (text.length > maxLength) throw new Error('body too long')
   }
 
   return text
@@ -601,9 +731,11 @@ try {
     )
   } else if (command === 'run' && RUNNERS[args[0]]) {
     await runApp(args[0], args.slice(1))
+  } else if (APP_COMMANDS.includes(command)) {
+    await runAppCommand(command, args, PORT)
   } else {
     console.log(
-      'usage: nativue <prebuild [ios | android] [--force] | dev | build [--production] [--no-prebuild] | run <ios | android> [--device [name or id]] [--no-dev]>',
+      'usage: nativue <prebuild [ios | android] [--force] | dev | build [--production] [--no-prebuild] | run <ios | android> [--device [name or id]] [--no-dev] | reload | logs | tree | press <text> | navigate <path> | screenshot <ios | android>>',
     )
     process.exitCode = 1
   }
