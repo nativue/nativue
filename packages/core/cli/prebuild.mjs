@@ -51,9 +51,12 @@ const IGNORED_DIRECTORIES = new Set([
 ])
 const IGNORED_FILES = new Set(['.DS_Store', 'local.properties', 'main.bundle.js'])
 const IGNORED_PATHS = new Set(['App.xcodeproj/project.xcworkspace'])
-// Written only when missing: Xcode keeps the resolved Swift package versions up to date afterwards.
+// Written only when missing: Xcode keeps the resolved Swift package versions up to date afterwards, and
+// the scheme is the app's to edit (environment variables, launch arguments). Without a shared scheme,
+// xcodebuild makes one up and logs "Supported platforms for the buildables in the current scheme is empty".
 const SEEDED_PATHS = new Set([
   'App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved',
+  'App.xcodeproj/xcshareddata/xcschemes/App.xcscheme',
 ])
 
 function isIgnored(path) {
