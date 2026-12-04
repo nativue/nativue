@@ -23,6 +23,7 @@ import {
   ScanFaceIcon,
   Share2Icon,
   SmartphoneIcon,
+  ShapesIcon,
   SparklesIcon,
   SquareTerminalIcon,
   VibrateIcon,
@@ -243,6 +244,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Todos kept in a database: @nativue/sqlite',
         icon: HardDriveIcon,
         tint: colors.blue,
+      },
+      {
+        href: '/explore/symbols',
+        title: 'System icons',
+        subtitle: 'SF Symbols on iOS, Material Symbols on Android: @nativue/symbols',
+        icon: ShapesIcon,
+        tint: colors.green,
       },
       {
         href: '/explore/webview',

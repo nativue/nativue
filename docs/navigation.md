@@ -101,7 +101,10 @@ An icon, in `tabBarIcon` or a header button's `icon`, is one of:
 - your own shapes, with [`@nativue/svg`](../packages/svg/README.md)'s `svgIcon`:
   `svgIcon([0, 0, 24, 24], [['path', { d: 'M3 12h18' }]])`;
 - an image: `{ uri: logo }`, an imported PNG or a url;
-- an SF Symbol's name, iOS only: `tabBarIcon: 'house'`.
+- an SF Symbol's name, iOS only: `tabBarIcon: 'house'`;
+- each platform's own icon, with [`@nativue/symbols`](../packages/symbols/README.md)'s `systemIcon`:
+  `tabBarIcon: systemIcon({ ios: 'house', android: 'home' })`, an SF Symbol on iOS and a Material
+  Symbol on Android.
 
 The bar tints them with its colors: only their shape counts.
 

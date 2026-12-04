@@ -1,0 +1,64 @@
+{
+  "name": "@nativue/symbols",
+  "version": "0.0.0",
+  "description": "The platform's own icons in nativue apps: SF Symbols on iOS, Material Symbols on Android",
+  "keywords": [
+    "vue",
+    "native",
+    "icons",
+    "sf-symbols",
+    "material-symbols",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/symbols"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./plugin.d.mts",
+      "default": "./plugin.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node test/font.test.mjs",
+    "typecheck": "vue-tsc"
+  },
+  "dependencies": {
+    "harfbuzzjs": "^1.6.4",
+    "material-symbols": "^0.50.0",
+    "wawoff2": "^2.0.1"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.23.1"
+  },
+  "nativue": {
+    "plugin": "./plugin.mjs",
+    "ios": {
+      "sources": "ios",
+      "plugin": "SymbolsPlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.symbols.SymbolsPlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle.kts",
+    "android/src",
+    "plugin.mjs",
+    "plugin.d.mts",
+    "font.mjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

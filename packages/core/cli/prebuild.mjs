@@ -50,7 +50,8 @@ const IGNORED_DIRECTORIES = new Set([
   'xcuserdata',
 ])
 const IGNORED_FILES = new Set(['.DS_Store', 'local.properties', 'main.bundle.js'])
-const IGNORED_PATHS = new Set(['App.xcodeproj/project.xcworkspace'])
+// app/src/release: the production bundle's, for files only release builds have (see docs/packages.md).
+const IGNORED_PATHS = new Set(['App.xcodeproj/project.xcworkspace', 'app/src/release'])
 // Written only when missing: Xcode keeps the resolved Swift package versions up to date afterwards, and
 // the scheme is the app's to edit (environment variables, launch arguments). Without a shared scheme,
 // xcodebuild makes one up and logs "Supported platforms for the buildables in the current scheme is empty".
