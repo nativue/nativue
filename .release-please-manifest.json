@@ -20,6 +20,7 @@
   "packages/share": "0.1.0",
   "packages/sqlite": "0.7.0",
   "packages/svg": "0.1.0",
+  "packages/symbols": "0.0.0",
   "packages/tailwind": "0.4.0",
   "packages/webview": "0.1.0"
 }

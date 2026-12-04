@@ -82,6 +82,7 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`create-nativue`](packages/create-nativue)        | `npm create nativue`, creates an app            |
 | [`@nativue/svg`](packages/svg)                     | `<svg>` as on the web: charts and drawings      |
 | [`@nativue/icons`](packages/icons)                 | icon sets as components                         |
+| [`@nativue/symbols`](packages/symbols)             | SF Symbols on iOS, Material Symbols on Android  |
 | [`@nativue/tailwind`](packages/tailwind)           | Tailwind CSS classes, turned into native styles |
 | [`@nativue/auth-session`](packages/auth-session)   | OAuth sign-in in the secure browser             |
 | [`@nativue/biometrics`](packages/biometrics)       | Face ID, Touch ID and fingerprint               |

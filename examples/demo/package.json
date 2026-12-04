@@ -30,6 +30,7 @@
     "@nativue/share": "*",
     "@nativue/sqlite": "*",
     "@nativue/svg": "*",
+    "@nativue/symbols": "*",
     "@nativue/tailwind": "*",
     "@nativue/webview": "*"
   }

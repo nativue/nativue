@@ -137,8 +137,13 @@ with `navigate`. `npx nativue reload` reloads the app. With both apps connected,
 - `@/` points at `src/`. Shared components go in `src/components`, everything else in `src/lib`.
 - Vue plugins (Pinia...) are installed in `src/app.ts`: `export default function setup(app: App)`.
 - Tab and header icons (`tabBarIcon`, a header item's `icon`): an `@nativue/icons` component,
-  `svgIcon(viewBox, elements)` from `@nativue/svg`, an image `{ uri }`, or an SF Symbol name (iOS).
-- Official packages: `@nativue/svg`, `@nativue/icons` (icon components), `@nativue/tailwind`, `@nativue/haptics`,
+  `svgIcon(viewBox, elements)` from `@nativue/svg`, an image `{ uri }`, an SF Symbol name (iOS), or
+  `systemIcon({ ios: 'house', android: 'home' })` from `@nativue/symbols`.
+- Official packages: `@nativue/svg`, `@nativue/icons` (icon components), `@nativue/symbols`
+  (`<SystemIcon :name="{ ios: 'house', android: 'home' }" :size="24" color fill weight />`: an SF Symbol
+  on iOS, a Material Symbol on Android, typed `SFSymbol` and `MaterialSymbol`; a single string only for
+  a name both have, `SharedSymbol`, which may be a different icon on each; write the names whole in
+  quotes, Android release builds keep only those; a missing one shows nothing and warns in the logs), `@nativue/tailwind`, `@nativue/haptics`,
   `@nativue/clipboard` (copy text), `@nativue/notifications` (local notifications), `@nativue/sqlite`,
   `@nativue/image-picker` (`ImagePicker.pick({ limit, mediaTypes })`,
   `openCamera({ mediaTypes, videoMaxDuration, videoQuality })`; call `getPendingResult()` on start, for

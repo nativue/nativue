@@ -68,6 +68,9 @@
     "packages/svg": {
       "component": "svg"
     },
+    "packages/symbols": {
+      "component": "symbols"
+    },
     "packages/tailwind": {
       "component": "tailwind"
     },

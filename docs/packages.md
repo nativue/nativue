@@ -4,6 +4,7 @@
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [`@nativue/svg`](../packages/svg/README.md)                     | `<svg>` as on the web: charts, illustrations, gradients, taps                |
 | [`@nativue/icons`](../packages/icons/README.md)                 | 2,000+ Lucide icons as components, drawn natively; also tab and header icons |
+| [`@nativue/symbols`](../packages/symbols/README.md)             | each platform's own icons: SF Symbols on iOS, Material Symbols on Android    |
 | [`@nativue/tailwind`](../packages/tailwind/README.md)           | Tailwind CSS classes, turned into native styles when the app is built        |
 | [`@nativue/auth-session`](../packages/auth-session/README.md)   | OAuth sign-in (with PKCE) in the system's secure browser                     |
 | [`@nativue/biometrics`](../packages/biometrics/README.md)       | Face ID, Touch ID and fingerprint                                            |
@@ -346,6 +347,10 @@ export default function push({ channelName = 'Updates' } = {}) {
   Gradle merges into the app. The `manifest` mod is for what depends on options, or must be in the
   app's manifest.
 - An `ios.targets` mod adds an iOS app extension (below) the app embeds.
+- A file only Android release builds should have, made from the app's code, comes from the plugin's
+  Vite plugin: in a production bundle (`bundleRelease` runs one), it writes it under
+  `android/app/src/release`, which prebuild leaves to it. There, it replaces `app/src/main`'s file at
+  the same path, e.g. an asset a `resources` entry gives debug builds whole.
 - An app with `prebuild: false` keeps its native files by hand: `dev`, `build` and `run` stop and
   list what the plugins add that its files lack, to paste in. Its mods then get a `config` with
   only `prebuild` and `plugins`.
