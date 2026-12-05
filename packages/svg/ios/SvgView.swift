@@ -770,11 +770,19 @@ private struct SvgRenderer {
         return NSAttributedString(string: text, attributes: attributes)
     }
 
+    /// A font the app bundles, as <Text>'s fontFamily finds it, or the system's: CSS's generic families
+    /// in its serif, monospaced or rounded design.
     private static func font(_ style: SvgStyle) -> UIFont {
-        let font = style.fontFamily.flatMap { UIFont(name: $0, size: style.fontSize) }
-            ?? UIFont.systemFont(ofSize: style.fontSize, weight: style.fontWeight)
-        let traits = font.fontDescriptor.symbolicTraits.union(.traitItalic)
-        guard style.isItalic, let italic = font.fontDescriptor.withSymbolicTraits(traits) else { return font }
+        if let family = style.fontFamily, systemFontDesigns[family] == nil,
+           let font = BundledFonts.font(named: family, size: style.fontSize, weight: style.fontWeight, isItalic: style.isItalic) {
+            return font
+        }
+
+        let systemFont = UIFont.systemFont(ofSize: style.fontSize, weight: style.fontWeight)
+        let design = style.fontFamily.flatMap { systemFontDesigns[$0] } ?? .default
+        let designed = systemFont.fontDescriptor.withDesign(design).map { UIFont(descriptor: $0, size: style.fontSize) } ?? systemFont
+        let traits = designed.fontDescriptor.symbolicTraits.union(.traitItalic)
+        guard style.isItalic, let italic = designed.fontDescriptor.withSymbolicTraits(traits) else { return designed }
 
         return UIFont(descriptor: italic, size: style.fontSize)
     }
@@ -1552,3 +1560,18 @@ private struct SvgArc {
         atan2(first.x * second.y - first.y * second.x, first.x * second.x + first.y * second.y)
     }
 }
+
+/// CSS's generic families (svg.ts lowercases them), as the system font's designs.
+private let systemFontDesigns: [String: UIFontDescriptor.SystemDesign] = [
+    "serif": .serif,
+    "ui-serif": .serif,
+    "monospace": .monospaced,
+    "ui-monospace": .monospaced,
+    "ui-rounded": .rounded,
+    "sans-serif": .default,
+    "ui-sans-serif": .default,
+    "system-ui": .default,
+    "-apple-system": .default,
+    "cursive": .default,
+    "fantasy": .default,
+]

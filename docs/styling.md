@@ -152,7 +152,8 @@ resources: [{ source: './fonts/Anton-Regular.ttf', font: true, android: { name: 
 - A weight or style the font has no face for: Android draws a synthetic bold or italic, iOS the
   closest face.
 
-A missing font falls back to the system's, with a warning in the logs.
+A missing font falls back to the system's, with a warning in the logs. `<svg>` text takes the same
+names in `font-family`.
 
 ## Colors
 

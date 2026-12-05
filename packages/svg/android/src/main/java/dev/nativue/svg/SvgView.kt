@@ -26,6 +26,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
+import dev.nativue.BundledFonts
 import dev.nativue.PluginView
 import dev.nativue.RemoteImageView
 import dev.nativue.androidColor
@@ -280,7 +281,8 @@ private data class SvgStyle(
     val isEvenOdd: Boolean = false,
     val letterSpacing: Float = 0f,
     val fontSize: Float = 16f,
-    val isBold: Boolean = false,
+    /** 100 to 900. */
+    val fontWeight: Int = 400,
     val fontFamily: String? = null,
     val textAnchor: String = "start",
     val baseline: String = "auto",
@@ -317,7 +319,7 @@ private data class SvgStyle(
             dashOffset = attributes.optionalNumber("stroke-dashoffset") ?: dashOffset,
             letterSpacing = attributes.optionalNumber("letter-spacing") ?: letterSpacing,
             fontSize = attributes.optionalNumber("font-size") ?: fontSize,
-            isBold = weight?.let { it == "bold" || (it.toIntOrNull() ?: 400) >= 600 } ?: isBold,
+            fontWeight = weight?.let { if (it == "bold") 700 else it.toIntOrNull() ?: 400 } ?: fontWeight,
             fontFamily = values["font-family"] as? String ?: fontFamily,
             textAnchor = values["text-anchor"] as? String ?: textAnchor,
             baseline = (values["dominant-baseline"] ?: values["alignment-baseline"]) as? String ?: baseline,
@@ -702,15 +704,19 @@ private class SvgRenderer(
 
     /** Font, size, spacing and decoration, left-aligned (runs are placed by hand). */
     private fun setTextAttributes(textPaint: Paint, style: SvgStyle) {
+        val isBold = style.fontWeight >= 600
         val typefaceStyle = when {
-            style.isBold && style.isItalic -> Typeface.BOLD_ITALIC
-            style.isBold -> Typeface.BOLD
+            isBold && style.isItalic -> Typeface.BOLD_ITALIC
+            isBold -> Typeface.BOLD
             style.isItalic -> Typeface.ITALIC
             else -> Typeface.NORMAL
         }
 
         textPaint.textSize = style.fontSize
-        textPaint.typeface = Typeface.create(style.fontFamily, typefaceStyle)
+        // A font the app bundles, as <Text>'s fontFamily finds it; the system's families are Android's own.
+        textPaint.typeface = style.fontFamily?.takeUnless(::isSystemFontFamily)
+            ?.let { BundledFonts.typeface(images.context, it, style.fontWeight, style.isItalic) }
+            ?: Typeface.create(style.fontFamily, typefaceStyle)
         textPaint.letterSpacing = if (style.fontSize > 0) style.letterSpacing / style.fontSize else 0f
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.isUnderlineText = "underline" in style.textDecoration
@@ -931,7 +937,7 @@ private object SvgFit {
 }
 
 /** <image>s' pictures, loaded as <Image> loads them; [onLoad] redraws the view as each arrives. */
-private class SvgImages(private val context: Context, private val onLoad: () -> Unit) {
+private class SvgImages(val context: Context, private val onLoad: () -> Unit) {
     private val bitmapsBySource = mutableMapOf<String, Bitmap>()
     private val loadingSources = mutableSetOf<String>()
 
@@ -1371,3 +1377,8 @@ private fun addArc(
 
 private fun angleBetween(firstX: Double, firstY: Double, secondX: Double, secondY: Double): Double =
     atan2(firstX * secondY - firstY * secondX, firstX * secondX + firstY * secondY)
+
+/** CSS's generic families, and Android's own (sans-serif-condensed, serif-monospace...). */
+private fun isSystemFontFamily(family: String): Boolean =
+    family.startsWith("sans-serif") || family.startsWith("serif") || family.startsWith("ui-") ||
+        family in setOf("monospace", "cursive", "casual", "fantasy", "system-ui")

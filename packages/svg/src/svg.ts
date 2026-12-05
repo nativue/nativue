@@ -302,9 +302,31 @@ export function drawingAttribute(key: string, value: unknown): [string, unknown]
 
     return color === undefined ? null : [name, color]
   }
+  if (name === 'font-family') {
+    const family = firstFontFamily(String(value))
+
+    // Left out, the parent's applies.
+    return family === '' || family === 'inherit' ? null : [name, family]
+  }
   if (STRING_ATTRIBUTES.has(name)) return [name, String(value)]
 
   return [name, numberValue(value)]
+}
+
+const GENERIC_FONT_FAMILY =
+  /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|-apple-system|inherit)$/i
+
+/**
+ * 'Anton, sans-serif' -> 'Anton': native looks one family up, a bundled font or a generic one. Generic
+ * ones are lowercased, as CSS ignores their case.
+ */
+function firstFontFamily(families: string): string {
+  const family = families
+    .split(',')[0]
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+
+  return GENERIC_FONT_FAMILY.test(family) ? family.toLowerCase() : family
 }
 
 /**

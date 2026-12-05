@@ -182,7 +182,9 @@ extension NativeNode {
     func updateFont() {
         guard view is UILabel || view is UITextField || view is UIButton else { return }
 
-        let styledFont = fontFamily.flatMap(bundledFont) ?? systemFont()
+        let styledFont = fontFamily.flatMap {
+            BundledFonts.font(named: $0, size: fontSize, weight: fontWeight, isItalic: isItalic)
+        } ?? systemFont()
         let font = UIFontMetrics.default.scaledFont(for: hasTabularNumbers ? withTabularNumbers(styledFont) : styledFont)
         (view as? UILabel)?.font = font
         (view as? UITextField)?.font = font
@@ -199,32 +201,7 @@ extension NativeNode {
 
         return UIFont(descriptor: italic, size: fontSize)
     }
-
-    /// A family's face closest to the weight and style ("Inter" in bold is Inter-Bold), or a font by its
-    /// PostScript name ("Anton-Regular").
-    private func bundledFont(_ name: String) -> UIFont? {
-        let faces = UIFont.fontNames(forFamilyName: name).compactMap { UIFont(name: $0, size: fontSize) }
-        guard let font = faces.min(by: { faceDistance($0) < faceDistance($1) }) ?? UIFont(name: name, size: fontSize) else {
-            if missingFontNames.insert(name).inserted {
-                print("[nativue] no font named \(name): add it to the app's resources, with font: true")
-            }
-            return nil
-        }
-
-        return font
-    }
-
-    /// The weight's difference, the style's counting more.
-    private func faceDistance(_ font: UIFont) -> CGFloat {
-        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-        let weight = traits?[.weight] as? CGFloat ?? 0
-        let isFaceItalic = font.fontDescriptor.symbolicTraits.contains(.traitItalic)
-
-        return abs(weight - fontWeight.rawValue) + (isFaceItalic == isItalic ? 0 : 10)
-    }
 }
-
-private var missingFontNames: Set<String> = []
 
 private func withTabularNumbers(_ font: UIFont) -> UIFont {
     let feature: [UIFontDescriptor.FeatureKey: Int] = [.type: kNumberSpacingType, .selector: kMonospacedNumbersSelector]
