@@ -56,6 +56,9 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
 - Text styles (`color`, `fontSize`, `fontWeight`, `fontStyle`, `textAlign`, `textDecorationLine`,
   `textTransform`, `letterSpacing`, `lineHeight`, `lineClamp`) go on the `<Text>` itself: native views
   don't inherit them from their parents.
+- Fonts: `fontFamily: 'Anton'` uses a font the app bundles (a `resources` entry with `font: true`, and
+  `android: { name: 'anton' }`, the family lowercase with underscores); `fontVariant: ['tabular-nums']`
+  gives digits one width, for timers and counts.
 - Pressed and focused states: `pressed-style` on `Pressable`, `focused-style` on `TextInput`.
 - Dark mode: `useColorScheme()` (from `vue`) gives `'light'` or `'dark'`, live.
 - Platform: `Platform.OS` is `'ios'` or `'android'`; `Platform.Version` is iOS's version (`'18.2'`)

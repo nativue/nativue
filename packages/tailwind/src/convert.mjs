@@ -604,12 +604,57 @@ function lineClamp(value) {
   return Number.isNaN(lines) ? null : { lineClamp: lines }
 }
 
+// The families CSS stands in for, and its keywords: text without fontFamily is in the system's.
+const GENERIC_FONT_FAMILIES = new Set([
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'system-ui',
+  'sans-serif',
+  'serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  '-apple-system',
+  'emoji',
+  'math',
+  'fangsong',
+  'initial',
+  'inherit',
+  'unset',
+  'revert',
+  'revert-layer',
+])
+
+/** The first family of the list, a font the app bundles: font-display with `--font-display: 'Anton'`. */
+function fontFamily(value) {
+  const [first] = splitTopLevel(value, ',')
+  const family = first?.replace(/^(['"])(.*)\1$/, '$2')
+
+  return !family || GENERIC_FONT_FAMILIES.has(family) ? null : { fontFamily: family }
+}
+
+/** tabular-nums, and normal-nums or proportional-nums to undo it; the other variants have no equivalent. */
+function fontVariantNumeric(value) {
+  const variants = value.split(/\s+/).filter(Boolean)
+
+  if (variants.includes('tabular-nums')) return { fontVariant: ['tabular-nums'] }
+  if (variants.every((variant) => variant === 'normal' || variant === 'proportional-nums')) {
+    return { fontVariant: [] }
+  }
+
+  return null
+}
+
 const CONVERTERS = {
   flex,
   'flex-grow': (value) => ({ flexGrow: Number(value) }),
   'flex-shrink': (value) => ({ flexShrink: Number(value) }),
   'aspect-ratio': aspectRatio,
   'font-weight': fontWeight,
+  'font-family': fontFamily,
+  'font-variant-numeric': fontVariantNumeric,
   opacity: (value) => {
     const opacity = fraction(value)
     return opacity === null ? null : { opacity }

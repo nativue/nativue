@@ -123,10 +123,36 @@ inherit them from their parents.
 | `textAlign`          | `'auto'`, `'left'`, `'right'`, `'center'`, `'justify'`                                                      |
 | `textDecorationLine` | `'none'`, `'underline'`, `'line-through'`, `'underline line-through'`; `<Text>` only                        |
 | `fontStyle`          | `'normal'`, `'italic'`                                                                                      |
+| `fontFamily`         | a font the app bundles, by its family: `'Anton'` (see [Fonts](#fonts)); the system font without it          |
+| `fontVariant`        | `['tabular-nums']`: digits of one width, so a number that changes (a timer, a count) doesn't shift sideways |
 | `textTransform`      | `'none'`, `'uppercase'`, `'lowercase'`, `'capitalize'`; `<Text>` only                                       |
 | `letterSpacing`      | points, or ems of the font size: `'0.05em'`; `<Text>` only                                                  |
 | `lineHeight`         | the height of a line, in points, or ems of the font size: `'1.5em'`, the text centered in it; `<Text>` only |
 | `lineClamp`          | at most this many lines, the last one ending in an ellipsis; `<Text>` only                                  |
+
+### Fonts
+
+Bundle the font files in `nativue.config.ts`, then name their family in `fontFamily`:
+
+```ts
+resources: [{ source: './fonts/Anton-Regular.ttf', font: true, android: { name: 'anton' } }],
+```
+
+```vue
+<Text :style="{ fontFamily: 'Anton', fontSize: 72 }">78,4</Text>
+```
+
+- **iOS** finds the family by its name, and picks the face closest to `fontWeight` and `fontStyle`
+  when it has several. A PostScript name (`'Anton-Regular'`) works too.
+- **Android** finds `res/font/<family>`, lowercase with underscores: `'Anton'` is `anton`,
+  `'Open Sans'` is `open_sans`. A family with several faces is a
+  [font family XML](https://developer.android.com/develop/ui/views/text-and-emoji/fonts-in-xml) of
+  the same name, a resource with `font: true` and `ios: false`, whose closest face `fontWeight` and
+  `fontStyle` pick.
+- A weight or style the font has no face for: Android draws a synthetic bold or italic, iOS the
+  closest face.
+
+A missing font falls back to the system's, with a warning in the logs.
 
 ## Colors
 

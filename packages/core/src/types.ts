@@ -75,6 +75,10 @@ export type Style = {
   textAlign?: 'auto' | 'left' | 'right' | 'center' | 'justify'
   textDecorationLine?: 'none' | 'underline' | 'line-through' | 'underline line-through'
   fontStyle?: 'normal' | 'italic'
+  /** A font the app bundles (resources with `font: true`): its family, 'Anton'. Without it, the system's. */
+  fontFamily?: string
+  /** 'tabular-nums': digits of one width, so a changing number doesn't shift sideways. */
+  fontVariant?: 'tabular-nums'[]
   textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize'
   /** In points, or in ems of the font size: '0.05em'. <Text> only. */
   letterSpacing?: number | `${number}em`
