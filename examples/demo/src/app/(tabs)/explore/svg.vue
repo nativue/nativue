@@ -91,6 +91,7 @@ function shuffle() {
             text-anchor="middle"
             font-size="13"
             font-weight="bold"
+            font-family="'system-ui', sans-serif"
             fill="#0f172a"
           >
             {{ DAYS[selected] }}: {{ steps[selected].toLocaleString() }} steps

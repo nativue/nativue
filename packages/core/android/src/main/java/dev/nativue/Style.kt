@@ -1,6 +1,5 @@
 package dev.nativue
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -8,13 +7,11 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.LineHeightSpan
-import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.TypefaceCompat
 import com.facebook.yoga.YogaAlign
 import com.facebook.yoga.YogaDisplay
@@ -177,31 +174,11 @@ private fun NativeNode.applyFont(changes: Map<String, Any?>) {
 
 private fun NativeNode.updateTypeface() {
     val textView = view as? TextView ?: return
-    val family = fontFamily?.let { bundledTypeface(textView.context, it) } ?: Typeface.DEFAULT
+    val context = textView.context
 
-    textView.typeface = TypefaceCompat.create(textView.context, family, fontWeight, isItalic)
+    textView.typeface = fontFamily?.let { BundledFonts.typeface(context, it, fontWeight, isItalic) }
+        ?: TypefaceCompat.create(context, Typeface.DEFAULT, fontWeight, isItalic)
     markContentChanged()
-}
-
-private val bundledTypefaces = mutableMapOf<String, Typeface?>()
-
-/**
- * A font in res/font by its family's name, lowercase with underscores: "Anton" is res/font/anton, a font
- * file or a family XML of several faces, the closest of which the weight and style pick.
- */
-private fun bundledTypeface(context: Context, family: String): Typeface? {
-    if (family in bundledTypefaces) return bundledTypefaces[family]
-
-    val name = family.lowercase().replace(Regex("[^a-z0-9_]"), "_")
-    @SuppressLint("DiscouragedApi") // the name comes from JS, so there's no R.font constant
-    val id = context.resources.getIdentifier(name, "font", context.packageName)
-    // One that can't load (a family XML naming a face that isn't there) falls back too.
-    val typeface = if (id == 0) null else runCatching { ResourcesCompat.getFont(context, id) }.getOrNull()
-
-    if (typeface == null) Log.w("nativue", "No font named $family: add res/font/$name to the app's resources, with font: true")
-    bundledTypefaces[family] = typeface
-
-    return typeface
 }
 
 /**

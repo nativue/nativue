@@ -1400,6 +1400,9 @@ const chartTitle = () =>
     .map((run) => run[2])
     .join('')
 
+// A font-family list: native looks up its first family.
+assert.equal(elementsTagged(drawingOf(chartId), 'text').at(-1)[1]['font-family'], 'system-ui')
+
 // What's inside the <svg> never becomes a native view: the root gets it all as one drawing.
 assert.equal(renderedViewIds(chartId).length, 1)
 assert.deepEqual(drawingOf(chartId)[1].viewBox, [0, 0, 300, 170])

@@ -108,6 +108,10 @@ Arguments and results are booleans, numbers, strings, `null`, arrays and objects
 bytes: an `ArrayBuffer` or a typed array (`Uint8Array`...) arrives as `Data` on iOS and `ByteArray`
 on Android, and returned bytes reach JavaScript as a `Uint8Array`, with no base64 in between.
 
+A view that draws text can use the fonts the app bundles, found as `fontFamily` finds them:
+`BundledFonts.font(named:size:weight:isItalic:)` on iOS, `BundledFonts.typeface(context, family,
+weight, isItalic)` on Android. Both return nil (null) when there's no such font, and warn once.
+
 Plugin views get their props through `PluginView.setProp(key, value)`; nativue applies `style`,
 `accessibility`, `@layout` and the gestures (`@pan`, `@pinch`, `@rotate`), and lays them out, sized by their style (they don't measure their content). The package's
 JavaScript calls the functions with `requireNativeFunction` and renders the views by their tag:

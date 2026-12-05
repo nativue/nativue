@@ -81,6 +81,13 @@ the `viewBox` (`width="100%"`, `x="50%"`), and of the shape's box in gradients a
 
 Animating `stroke-dashoffset` from the line's length to 0 draws it in, as on the web.
 
+### Fonts
+
+`font-family` takes a font the app bundles, by the same name as `<Text>`'s `fontFamily` (see
+[Fonts](https://github.com/nativue/nativue/blob/main/docs/styling.md#fonts)): `font-family="Anton"`.
+In a list, the first family counts: `'Anton', sans-serif` is Anton. Generic families (`serif`,
+`sans-serif`, `monospace`) are the system's.
+
 ## .svg files
 
 An imported `.svg` file is a component, its props passed to its `<svg>`:
