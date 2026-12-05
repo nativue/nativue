@@ -25,6 +25,10 @@ final class NativeNode {
     var fontSize: CGFloat = UIFont.labelFontSize
     var fontWeight: UIFont.Weight = .regular
     var isItalic = false
+    /// A font the app bundles: its family ("Anton") or PostScript name; nil for the system font.
+    var fontFamily: String?
+    /// fontVariant: ['tabular-nums'], digits of one width.
+    var hasTabularNumbers = false
     /// The text's attributes a label keeps in its attributed text (updateTextAttributes).
     /// textDecorationLine: 'none', 'underline', 'line-through' or both.
     var textDecorationLine = "none"

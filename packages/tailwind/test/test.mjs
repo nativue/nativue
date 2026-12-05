@@ -182,6 +182,17 @@ assert.deepEqual(placeholder.entries['dark:placeholder:text-black/50'].slice(1),
 assert.deepEqual(placeholder.entries['focus:placeholder:text-blue-500'][2], ['focused'])
 assert.deepEqual(Object.keys(placeholder.ignored), ['placeholder:italic'])
 
+// Font families the app bundles, from the theme; the system's stand-ins stay out.
+const fonts = await stylesOf(
+  ['font-display', 'font-[Anton]', 'font-sans', 'tabular-nums', 'normal-nums', 'slashed-zero'],
+  "@theme { --font-display: 'Anton', sans-serif; }",
+)
+assert.deepEqual(fonts.styles['font-display'], { fontFamily: 'Anton' })
+assert.deepEqual(fonts.styles['font-[Anton]'], { fontFamily: 'Anton' })
+assert.deepEqual(fonts.styles['tabular-nums'], { fontVariant: ['tabular-nums'] })
+assert.deepEqual(fonts.styles['normal-nums'], { fontVariant: [] })
+assert.deepEqual(Object.keys(fonts.ignored).sort(), ['font-sans', 'slashed-zero'])
+
 // ---------- Order and theme ----------
 
 // Later rules win: Tailwind puts px-2 after p-4 whatever the order in class="…".

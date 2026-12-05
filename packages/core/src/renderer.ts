@@ -310,6 +310,18 @@ function nativeStyleValue(property: string, value: unknown): unknown {
   return COLOR_PROPERTIES.has(property) ? processColor(value) : value
 }
 
+// An inline array (fontVariant: ['tabular-nums']) is a new one on every render, yet the same value.
+function isSameStyleValue(previous: unknown, next: unknown): boolean {
+  if (previous === next) return true
+
+  return (
+    Array.isArray(previous) &&
+    Array.isArray(next) &&
+    previous.length === next.length &&
+    previous.every((item, index) => item === next[index])
+  )
+}
+
 // Only changed properties cross the bridge; removed ones are sent as null.
 function styleChanges(
   previousStyle: Record<string, unknown> = {},
@@ -318,7 +330,7 @@ function styleChanges(
   const changes: Record<string, unknown> = {}
 
   for (const property in nextStyle) {
-    if (previousStyle[property] !== nextStyle[property]) {
+    if (!isSameStyleValue(previousStyle[property], nextStyle[property])) {
       changes[property] = nativeStyleValue(property, nextStyle[property])
     }
   }

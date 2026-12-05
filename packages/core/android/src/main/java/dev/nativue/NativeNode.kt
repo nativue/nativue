@@ -24,6 +24,8 @@ class NativeNode(val view: View, measuresContent: Boolean) {
     var fontSize = DEFAULT_FONT_SIZE
     var fontWeight = 400
     var isItalic = false
+    /** A font in the app's res/font, by name ("Anton" is res/font/anton); null for the system font. */
+    var fontFamily: String? = null
     /** Points, or ems of the font size ('1.5em'); null for the font's own. */
     var letterSpacing: Any? = null
     var lineHeight: Any? = null
