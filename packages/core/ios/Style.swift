@@ -81,6 +81,9 @@ extension NativeNode {
             (view as? UITextField)?.textColor = color
             (view as? UIButton)?.setTitleColor(color, for: .normal)
 
+        case "placeholderTextColor":
+            (view as? TextInputView)?.placeholderColor = UIColor(rgba: value)
+
         case "textAlign":
             let alignment = textAlignments[value as? String ?? ""] ?? .natural
             (view as? UILabel)?.textAlignment = alignment

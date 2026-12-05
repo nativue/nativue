@@ -90,14 +90,14 @@ const selectedPlan = ref('Pro')
 
     <Section
       title="Variants"
-      footer="active: while pressed, focus: while typing, disabled: when disabled, dark: with the system's dark mode, ios: and android: per platform."
+      footer="active: while pressed, focus: while typing, disabled: when disabled, dark: with the system's dark mode, ios: and android: per platform, placeholder: for a TextInput's placeholder."
     >
       <Pressable class="items-center rounded-xl bg-brand py-3 active:scale-95 active:bg-ink">
         <Text class="font-semibold text-white">Press me</Text>
       </Pressable>
       <TextInput
         placeholder="Focus me"
-        class="h-11 rounded-xl border-2 border-slate-200 px-3 focus:border-brand dark:border-slate-700 dark:focus:border-brand"
+        class="h-11 rounded-xl border-2 border-slate-200 px-3 placeholder:text-slate-400 focus:border-brand dark:border-slate-700 dark:placeholder:text-slate-500 dark:focus:border-brand"
       />
       <Pressable
         disabled

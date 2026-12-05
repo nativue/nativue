@@ -41,6 +41,9 @@ export default defineConfig({
 - `disabled:` on a disabled `<Pressable>` or `<TextInput>`: `disabled:bg-slate-300`
 - `dark:` in the system's dark mode, switching live with it
 - `ios:` and `android:` on one platform
+- `placeholder:` on a `<TextInput>`, for its placeholder's color only:
+  `class="placeholder:text-slate-400"`. A `placeholder-text-color` prop wins over it, as `style`
+  wins over `class`
 - combined: `dark:active:bg-black`
 
 ## Theme
@@ -76,28 +79,28 @@ configuration) aren't supported.
 | Transforms | `rotate-*`, `scale-*`, `scale-x-*`, `scale-y-*`, `translate-*`                                                                                                                                                                                                              |
 | Arbitrary  | values (`bg-[#ff0000]`, `w-[72px]`) and properties, for the properties above                                                                                                                                                                                                |
 
-Variants: `dark:`, `active:`, `focus:`, `disabled:`, `ios:` and `android:` (see above).
+Variants: `dark:`, `active:`, `focus:`, `disabled:`, `ios:`, `android:` and `placeholder:` (see above).
 
 ## What doesn't convert
 
 Native views have no equivalent for these. They're left out, with a warning when the app is built
 that names the class:
 
-| Classes                                                                          | Why, and what to do instead                                                                                              |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `whitespace-*`, `break-*`, `indent-*`                                            | text wraps as the platform wraps it; `truncate` and `line-clamp-*` do convert                                            |
-| `hover:`, `md:`, `lg:`..., `group-*`, `peer-*`, `first:`, `odd:`, `placeholder:` | no hover nor stylesheet: use `useWindowDimensions()` for sizes, and Vue for state (`:class="{ 'p-4': isWide }"`)         |
-| `space-*`, `divide-*`                                                            | they style children: use `gap-*`, and borders on the children                                                            |
-| `block`, `inline`, `grid`, `grid-cols-*`, `table`, `contents`                    | every view is a flexbox: use `flex-row`, `flex-wrap` and `basis-*`                                                       |
-| `border-t`, `border-x`...                                                        | a border is the same on every side                                                                                       |
-| `font-sans`, `font-serif`, `font-mono`                                           | text uses the system font                                                                                                |
-| `z-*`                                                                            | views stack in the order they're written                                                                                 |
-| `bg-conic`, `bg-[url(…)]`, `from-current`                                        | conic gradients and image backgrounds aren't drawn, and a gradient takes colors only: use `<ImageBackground>` for images |
-| `shadow-*` past the first, `inset-shadow-*`, `ring-*`, `outline-*`               | a view has one shadow, outside it; a ring or an inset shadow leaves `shadow-*`'s alone                                   |
-| `blur-*`, `backdrop-*`, `brightness-*` and other filters, `mix-blend-*`          | no filters on views                                                                                                      |
-| `skew-*`, `perspective-*`, `rotate-x-*`, `origin-*`                              | transforms are translate, scale and rotate around the center                                                             |
-| `transition-*`, `duration-*`, `animate-*`                                        | animate with `Animated` or `LayoutAnimation`                                                                             |
-| `cursor-*`, `select-*`, `pointer-events-*`, `object-*`                           | no pointer, and `<Image>` has `resize-mode`                                                                              |
+| Classes                                                                 | Why, and what to do instead                                                                                              |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `whitespace-*`, `break-*`, `indent-*`                                   | text wraps as the platform wraps it; `truncate` and `line-clamp-*` do convert                                            |
+| `hover:`, `md:`, `lg:`..., `group-*`, `peer-*`, `first:`, `odd:`        | no hover nor stylesheet: use `useWindowDimensions()` for sizes, and Vue for state (`:class="{ 'p-4': isWide }"`)         |
+| `space-*`, `divide-*`                                                   | they style children: use `gap-*`, and borders on the children                                                            |
+| `block`, `inline`, `grid`, `grid-cols-*`, `table`, `contents`           | every view is a flexbox: use `flex-row`, `flex-wrap` and `basis-*`                                                       |
+| `border-t`, `border-x`...                                               | a border is the same on every side                                                                                       |
+| `font-sans`, `font-serif`, `font-mono`                                  | text uses the system font                                                                                                |
+| `z-*`                                                                   | views stack in the order they're written                                                                                 |
+| `bg-conic`, `bg-[url(…)]`, `from-current`                               | conic gradients and image backgrounds aren't drawn, and a gradient takes colors only: use `<ImageBackground>` for images |
+| `shadow-*` past the first, `inset-shadow-*`, `ring-*`, `outline-*`      | a view has one shadow, outside it; a ring or an inset shadow leaves `shadow-*`'s alone                                   |
+| `blur-*`, `backdrop-*`, `brightness-*` and other filters, `mix-blend-*` | no filters on views                                                                                                      |
+| `skew-*`, `perspective-*`, `rotate-x-*`, `origin-*`                     | transforms are translate, scale and rotate around the center                                                             |
+| `transition-*`, `duration-*`, `animate-*`                               | animate with `Animated` or `LayoutAnimation`                                                                             |
+| `cursor-*`, `select-*`, `pointer-events-*`, `object-*`                  | no pointer, and `<Image>` has `resize-mode`                                                                              |
 
 ## How it works
 

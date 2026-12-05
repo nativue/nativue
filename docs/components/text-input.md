@@ -31,16 +31,17 @@ const email = ref('')
 
 ## Props
 
-| Prop                | Type                                                                                 | Description                                              |
-| ------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| `v-model`           | `string`                                                                             | the text, kept in sync both ways                         |
-| `value`             | `string`                                                                             | the text, without `v-model`: pair it with `@change-text` |
-| `placeholder`       | `string`                                                                             | shown while empty                                        |
-| `keyboard-type`     | `'default' \| 'numeric' \| 'decimal-pad' \| 'email-address' \| 'phone-pad' \| 'url'` | which keyboard opens                                     |
-| `secure-text-entry` | `boolean`                                                                            | hides the text, for passwords                            |
-| `disabled`          | `boolean`                                                                            | can't be edited                                          |
-| `style`             | `Style`                                                                              | box and text styles (`color`, `fontSize`...)             |
-| `focused-style`     | `Style`                                                                              | merged over `style` while the field has focus            |
+| Prop                     | Type                                                                                 | Description                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `v-model`                | `string`                                                                             | the text, kept in sync both ways                                                |
+| `value`                  | `string`                                                                             | the text, without `v-model`: pair it with `@change-text`                        |
+| `placeholder`            | `string`                                                                             | shown while empty                                                               |
+| `placeholder-text-color` | `string`                                                                             | the placeholder's color; without it, the system's, light or dark with the phone |
+| `keyboard-type`          | `'default' \| 'numeric' \| 'decimal-pad' \| 'email-address' \| 'phone-pad' \| 'url'` | which keyboard opens                                                            |
+| `secure-text-entry`      | `boolean`                                                                            | hides the text, for passwords                                                   |
+| `disabled`               | `boolean`                                                                            | can't be edited                                                                 |
+| `style`                  | `Style`                                                                              | box and text styles (`color`, `fontSize`...)                                    |
+| `focused-style`          | `Style`                                                                              | merged over `style` while the field has focus                                   |
 
 ## Events
 
@@ -64,4 +65,5 @@ const email = ref('')
   typed.
 
 With Tailwind, `focus:` and `disabled:` variants style those states:
-`class="border-slate-200 focus:border-brand"`.
+`class="border-slate-200 focus:border-brand"`, and `placeholder:` sets the placeholder's color:
+`class="placeholder:text-slate-400 dark:placeholder:text-slate-500"`.

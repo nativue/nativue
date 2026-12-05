@@ -1,7 +1,8 @@
 // Turns the CSS Tailwind generates into nativue styles: each `.class { … }` utility becomes a style
 // object, with theme variables, calc() and colors resolved at build time. The variants native apps
-// have (dark:, active:, focus:, disabled:, ios:, android:) become conditions; other variants, and CSS properties the
-// native views don't have, are reported instead.
+// have (dark:, active:, focus:, disabled:, ios:, android:) become conditions, and placeholder:'s color
+// becomes placeholderTextColor; other variants, and CSS properties the native views don't have, are
+// reported instead.
 
 import { closingParenthesis, nextVariable, resolveVariables } from './variables.mjs'
 
@@ -70,12 +71,13 @@ const CONDITION_BY_PSEUDO_CLASS = {
 const UTILITY_SELECTOR = new RegExp(
   String.raw`^\.((?:\\[\s\S]|[^\\\s.:#[\]>+~,()*])+)((?:` +
     Object.keys(CONDITION_BY_PSEUDO_CLASS).join('|') +
-    ')*)$',
+    ')*)(::placeholder)?$',
 )
 
 /**
  * `.w-1\/2` -> { className: 'w-1/2', states: [] }, `.active\:p-2:active` -> { className, states:
- * ['pressed'] }; null for anything else (`.hover\:x:hover`, `:root`, `*`).
+ * ['pressed'] }, `.placeholder\:x::placeholder` -> { className, states: [], isPlaceholder: true };
+ * null for anything else (`.hover\:x:hover`, `:root`, `*`).
  */
 function utilitySelector(selector) {
   const match = UTILITY_SELECTOR.exec(selector)
@@ -86,6 +88,7 @@ function utilitySelector(selector) {
   return {
     className: unescapeCss(match[1]),
     states: pseudoClasses.map((pseudoClass) => CONDITION_BY_PSEUDO_CLASS[pseudoClass]),
+    isPlaceholder: match[3] !== undefined,
   }
 }
 
@@ -852,6 +855,17 @@ function convertRule(rule, globalLookup, runTimeNames) {
   return { style, unsupported }
 }
 
+/** A placeholder is a separate native text with only a color: <TextInput placeholder-text-color>. */
+function placeholderRule({ style, unsupported }) {
+  const { color: placeholderTextColor, ...otherStyle } = style
+  const otherProperties = [...unsupported, ...Object.keys(otherStyle)]
+
+  return {
+    style: placeholderTextColor === undefined ? {} : { placeholderTextColor },
+    unsupported: otherProperties.map((property) => `placeholder ${property}`),
+  }
+}
+
 /**
  * The styles of every utility in `css`, keyed by class name: [order, style] or, for variants,
  * [order, style, conditions] ('dark', 'pressed', 'focused', 'disabled', 'ios', 'android', all of
@@ -881,11 +895,12 @@ export function stylesFromCss(css) {
       const ruleClassName = utilityClassName(item.prelude)
       if (ruleClassName)
         ignored[ruleClassName] =
-          'only dark:, active:, focus:, disabled:, ios: and android: variants are supported, and no child selectors'
+          'only dark:, active:, focus:, disabled:, ios:, android: and placeholder: variants are supported, and no child selectors'
       continue
     }
 
-    const { style, unsupported } = convertRule(item, globalLookup, runTimeNames)
+    const converted = convertRule(item, globalLookup, runTimeNames)
+    const { style, unsupported } = utility.isPlaceholder ? placeholderRule(converted) : converted
     const ruleConditions = [...conditions, ...utility.states]
 
     if (Object.keys(style).length === 0) {

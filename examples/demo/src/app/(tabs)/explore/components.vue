@@ -115,6 +115,7 @@ const styles = computed(() =>
       <TextInput
         v-model.trim="name"
         placeholder="Your name"
+        :placeholder-text-color="colors.tertiaryText"
         :style="styles.input"
         :focused-style="styles.inputFocused"
       />
