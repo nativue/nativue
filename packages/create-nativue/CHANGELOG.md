@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/nativue/nativue/compare/create-nativue-v0.25.0...create-nativue-v0.26.0) (2026-12-05)
+
+
+### Miscellaneous Chores
+
+* **create-nativue:** Synchronize core versions
+
 ## [0.25.0](https://github.com/nativue/nativue/compare/create-nativue-v0.24.0...create-nativue-v0.25.0) (2026-12-05)
 
 
