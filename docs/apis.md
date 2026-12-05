@@ -260,6 +260,9 @@ const window = useWindowDimensions() // a ref: follows rotation and split view
 `Dimensions.get` reads the size once; use `useWindowDimensions()` in templates and `computed`s so
 they update when the window is resized. For layouts, prefer flexbox and percentages.
 
+`useSafeAreaInsets()` gives the safe area's insets of the screen it's in, also as a ref: see
+[SafeAreaView](components/safe-area-view.md#the-insets-as-numbers).
+
 ## Timers
 
 `setTimeout`, `clearTimeout`, `setInterval` and `clearInterval`, as on the web. No import needed.

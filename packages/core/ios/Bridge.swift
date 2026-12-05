@@ -60,6 +60,11 @@ final class Bridge {
     private var contentRootsByNodeId: [Int: ContentRoot] = [:]
     /// For Dimensions.get('window'): the screen's at start, then the root view's, kept on the JS queue.
     private var windowSize: CGSize = .zero
+    private var windowSafeAreaInsets: UIEdgeInsets = .zero
+    /// The last ones layout sent, on the main thread: sending only changes keeps an idle app idle, as each
+    /// evaluate lays out again.
+    private var sentWindowSize: CGSize = .zero
+    private var sentWindowSafeAreaInsets: UIEdgeInsets?
     /// The bundle running now, for the error overlay's Reload.
     private var bundle = Data()
     private let errorOverlay = ErrorOverlay()
@@ -83,6 +88,7 @@ final class Bridge {
         }
         let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene
         windowSize = windowScene?.screen.bounds.size ?? .zero
+        windowSafeAreaInsets = windowScene?.keyWindow?.safeAreaInsets ?? .zero
         colorScheme = Self.colorScheme(of: windowScene?.traitCollection ?? rootView.traitCollection)
         rootView.onTraitCollectionChange = { [unowned self, unowned rootView] previous in
             let traits = rootView.traitCollection
@@ -207,6 +213,7 @@ final class Bridge {
     func layout() {
         nodesById[0]?.calculateLayout(width: rootView.bounds.width, height: rootView.bounds.height)
         windowSizeDidChange(to: rootView.bounds.size)
+        windowSafeAreaInsetsDidChange(to: rootView.safeAreaInsets)
 
         for contentRoot in contentRootsByNodeId.values {
             (contentRoot as? ModalController)?.followPlaceholder()
@@ -259,13 +266,27 @@ final class Bridge {
 
     /// Rotation and split view resize the root view.
     private func windowSizeDidChange(to nextWindowSize: CGSize) {
-        guard nextWindowSize != .zero else { return }
+        guard nextWindowSize != .zero, nextWindowSize != sentWindowSize else { return }
 
+        sentWindowSize = nextWindowSize
         evaluate { [unowned self] in
             guard nextWindowSize != windowSize else { return }
 
             windowSize = nextWindowSize
             runtime?.call("__windowSizeChanged", arguments: [["width": windowSize.width, "height": windowSize.height]])
+        }
+    }
+
+    /// Not while a full-screen modal covers the root view, which leaves the window: its insets are zero then.
+    private func windowSafeAreaInsetsDidChange(to nextInsets: UIEdgeInsets) {
+        guard rootView.window != nil, nextInsets != sentWindowSafeAreaInsets else { return }
+
+        sentWindowSafeAreaInsets = nextInsets
+        evaluate { [unowned self] in
+            guard nextInsets != windowSafeAreaInsets else { return }
+
+            windowSafeAreaInsets = nextInsets
+            runtime?.call("__safeAreaInsetsChanged", arguments: [nextInsets.dictionary])
         }
     }
 
@@ -360,6 +381,10 @@ final class Bridge {
 
         define("reportError") { [unowned self] arguments in
             reportError(message: string(arguments[0]), details: string(arguments[1]))
+        }
+
+        defineGetter("safeAreaInsets") { [unowned self] _ in
+            windowSafeAreaInsets.dictionary
         }
 
         defineGetter("windowSize") { [unowned self] _ in
@@ -1066,6 +1091,12 @@ final class Bridge {
 
         case "transparent":
             modalController(id)?.transparent = isTruthyAttribute(value)
+
+        case "edges":
+            guard let safeAreaView = node.view as? SafeAreaView else { break }
+
+            safeAreaView.edges = (value as? [String]).map(Set.init) ?? SafeAreaView.allEdges
+            if node.applySafeAreaPadding() { requestLayout() }
 
         case "placeholder":
             (node.view as? TextInputView)?.placeholderText = value as? String

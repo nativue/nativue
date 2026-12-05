@@ -1,6 +1,6 @@
 // What the JavaScript engine has globally: the bridge, the hooks native calls into, and the web APIs
 // prelude.ts (timers, console) and fetch.ts provide. No DOM.
-import type { ColorScheme, WindowSize } from './appearance'
+import type { ColorScheme, EdgeInsets, WindowSize } from './appearance'
 import type { createConsole, LogLevel } from './console'
 import type { LayoutEvent, NativeModule, NetworkEventPayloads } from './types'
 
@@ -13,6 +13,7 @@ declare global {
   var __fireTimer: (timerId: number) => void
   var __colorSchemeChanged: (colorScheme: ColorScheme) => void
   var __windowSizeChanged: (windowSize: WindowSize) => void
+  var __safeAreaInsetsChanged: (insets: EdgeInsets) => void
   var __asyncFunctionFinished: (
     callId: number,
     value: unknown,

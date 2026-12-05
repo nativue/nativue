@@ -63,6 +63,9 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
 
     var onEvent: (eventName: String, payload: Any?) -> Unit = { _, _ -> }
 
+    /** Left, top, right, bottom, in dp, as last sent to useSafeAreaInsets(). */
+    var reportedSafeAreaInsets: List<Float>? = null
+
     var headerShown = true
         set(value) {
             field = value

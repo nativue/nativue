@@ -26,6 +26,8 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
+    private var reportedSafeAreaInsets: UIEdgeInsets?
+
     init() {
         super.init(nibName: nil, bundle: nil)
 
@@ -53,19 +55,34 @@ final class ScreenController: UIViewController, ContentRoot {
     func layoutContent() {
         guard isViewLoaded else { return }
 
-        updateTopPadding()
+        let headerBottom = updateTopPadding()
         contentNode.calculateLayout(width: view.bounds.width, height: view.bounds.height)
+        reportSafeAreaInsets(below: headerBottom)
+    }
+
+    /// For useSafeAreaInsets() in the screen: below a visible header, the top has none.
+    private func reportSafeAreaInsets(below headerBottom: CGFloat) {
+        guard view.window != nil else { return }
+
+        var insets = view.safeAreaInsets
+        insets.top = max(0, insets.top - headerBottom)
+        guard insets != reportedSafeAreaInsets else { return }
+
+        reportedSafeAreaInsets = insets
+        onEvent?("safeareainsetschange", insets.dictionary)
     }
 
     /// From this screen's own `headerShown`, never from the bar's current state: the bar belongs to the
     /// screen on top and is shown or hidden mid-transition, which would move the screens below it. The
     /// bar keeps its frame while hidden, so its bottom edge is stable. Read through the container, since a
     /// screen being swiped away has already left the navigation controller.
-    private func updateTopPadding() {
+    private func updateTopPadding() -> CGFloat {
         let stack = container as? ScreenStackView
         let headerBottom = headerShown ? stack?.navigationBarBottom(for: self) ?? 0 : 0
 
         YGNodeStyleSetPadding(contentNode.yogaNode, .top, Float(headerBottom))
+
+        return headerBottom
     }
 
     /// Only used when the screen is a tab.

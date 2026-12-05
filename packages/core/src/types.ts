@@ -143,6 +143,7 @@ export interface NativeModule {
   log(message: string, level: LogLevel): void
   reportError(message: string, details: string): void
   windowSize(): { width: number; height: number }
+  safeAreaInsets(): { top: number; right: number; bottom: number; left: number }
   platform(): 'ios' | 'android'
   /** iOS: the system's version ('18.2'); Android: its API level (35). */
   platformVersion(): string | number
