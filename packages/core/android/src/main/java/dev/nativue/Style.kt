@@ -79,6 +79,7 @@ private fun NativeNode.applyVisualProperty(property: String, value: Any?) {
             is TextInputView -> view.styleColor = androidColor(value)
             else -> androidColor(value)?.let { view?.setTextColor(it) }
         }
+        "placeholderTextColor" -> (textView as? TextInputView)?.placeholderColor = androidColor(value)
         "textAlign" -> textView?.gravity = textGravities[value] ?: Gravity.START
         "textDecorationLine" -> textView?.let { it.paintFlags = decoratedPaintFlags(it.paintFlags, value as? String) }
         "fontStyle" -> textView?.let {

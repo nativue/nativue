@@ -659,6 +659,8 @@ assert.deepEqual(sectionTitle.props.accessibility, { role: 'heading', label: 'Te
 const nameInputId = descendantOfType(componentsId, 'TextInput')
 const inputBorderColor = () => viewsById[nameInputId].style.borderColor
 assert.equal(inputBorderColor(), processColor('transparent'))
+// placeholder-text-color goes with the style, so a class's placeholder: color stays under it.
+assert.equal(viewsById[nameInputId].style.placeholderTextColor, processColor('#aeaeb2'))
 globalThis.__dispatch(nameInputId, 'focus') // focused-style while focused
 await settle()
 assert.equal(inputBorderColor(), processColor('#0e9f84'))

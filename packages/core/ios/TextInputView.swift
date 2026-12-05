@@ -16,6 +16,19 @@ final class TextInputView: UITextField {
         didSet { setNeedsLayout() }
     }
 
+    var placeholderText: String? {
+        didSet { updatePlaceholder() }
+    }
+
+    /// Without one, UIKit's placeholder color, which follows the light or dark mode.
+    var placeholderColor: UIColor? {
+        didSet { updatePlaceholder() }
+    }
+
+    override var font: UIFont? {
+        didSet { updatePlaceholder() }
+    }
+
     // Limitation: A value JS sets on purpose that equals text typed earlier in the same editing session is
     // ignored too; tag each change with a counter if that ever matters.
     private var textsSentToJavaScript: Set<String> = []
@@ -30,6 +43,19 @@ final class TextInputView: UITextField {
 
     override func placeholderRect(forBounds bounds: CGRect) -> CGRect {
         bounds.inset(by: contentPadding)
+    }
+
+    private func updatePlaceholder() {
+        guard let placeholderText else {
+            attributedPlaceholder = nil
+            return
+        }
+
+        var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: placeholderColor ?? .placeholderText]
+
+        if let font { attributes[.font] = font }
+
+        attributedPlaceholder = NSAttributedString(string: placeholderText, attributes: attributes)
     }
 
     func recordTextSentToJavaScript() {

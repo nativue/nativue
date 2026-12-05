@@ -165,6 +165,23 @@ assert.deepEqual(conditionsOf('dark:bg-black/50'), ['dark'])
 assert.deepEqual(variantEntries['dark:p-1'][1], { padding: 4 })
 assert.deepEqual(Object.keys(variantIgnored).sort(), ['focus-visible:p-9', 'md:p-6'])
 
+// placeholder: sets <TextInput placeholder-text-color>: only its color converts.
+const placeholder = await stylesOf([
+  'placeholder:text-red-500',
+  'dark:placeholder:text-black/50',
+  'focus:placeholder:text-blue-500',
+  'placeholder:italic',
+])
+assert.deepEqual(placeholder.entries['placeholder:text-red-500'][1], {
+  placeholderTextColor: '#fb2c36',
+})
+assert.deepEqual(placeholder.entries['dark:placeholder:text-black/50'].slice(1), [
+  { placeholderTextColor: '#00000080' },
+  ['dark'],
+])
+assert.deepEqual(placeholder.entries['focus:placeholder:text-blue-500'][2], ['focused'])
+assert.deepEqual(Object.keys(placeholder.ignored), ['placeholder:italic'])
+
 // ---------- Order and theme ----------
 
 // Later rules win: Tailwind puts px-2 after p-4 whatever the order in class="…".

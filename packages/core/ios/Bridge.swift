@@ -1060,7 +1060,7 @@ final class Bridge {
             modalController(id)?.transparent = isTruthyAttribute(value)
 
         case "placeholder":
-            (node.view as? TextInputView)?.placeholder = value as? String
+            (node.view as? TextInputView)?.placeholderText = value as? String
 
         case "secureTextEntry":
             (node.view as? TextInputView)?.isSecureTextEntry = isTruthyAttribute(value)

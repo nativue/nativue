@@ -32,7 +32,8 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
 - Text must be inside a `<Text>`, never directly in a `<View>`.
 - Taps: `<Pressable @press="save">` (also `@long-press`, and `v-slot="{ pressed }"`), or
   `<Button title="Save" @press="save" />`. There is no `@click`.
-- Inputs: `<TextInput v-model="name" placeholder="Name" @submit-editing="save" />`.
+- Inputs: `<TextInput v-model="name" placeholder="Name" @submit-editing="save" />`. Its placeholder's
+  color takes the `placeholder-text-color` prop (`placeholder-text-color="#8a8f98"`), not a `style`.
 - Images: `import logo from '@/assets/logo.png'` then `<Image :source="logo" />`; remote ones as
   `:source="{ uri: url }"`. A remote image has no size until it loads: give it a width and height
   where the layout shouldn't jump, like a list's rows.
@@ -59,7 +60,8 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
 - Status bar: `<StatusBar style="light" />` (light icons, for dark backgrounds) or `:hidden="true"`
   applies while its screen is focused; without one, the icons follow the color scheme.
 - If the app uses `@nativue/tailwind` (see `nativue.config.ts`), Tailwind classes work in `class`,
-  with the `active:`, `focus:`, `disabled:`, `dark:`, `ios:` and `android:` variants.
+  with the `active:`, `focus:`, `disabled:`, `dark:`, `ios:` and `android:` variants, and
+  `placeholder:text-{color}` on a `<TextInput>`.
 
 ## Navigation
 

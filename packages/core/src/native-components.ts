@@ -58,6 +58,8 @@ declare module '@vue/runtime-core' {
       ModelProps<string> & {
         value?: string
         placeholder?: string
+        /** The placeholder's color; the system's, which follows its light or dark mode, without it. */
+        placeholderTextColor?: string
         keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'email-address' | 'phone-pad' | 'url'
         secureTextEntry?: boolean
         onChangeText?: (text: string) => void

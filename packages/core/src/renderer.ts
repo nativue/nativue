@@ -61,6 +61,8 @@ interface Node {
   style?: Style | null
   /** <TextInput focused-style>: merged over `style` while the input has focus. */
   focusedStyle?: Style | null
+  /** <TextInput placeholder-text-color>: sent with the style, over a class's placeholder: color. */
+  placeholderTextColor?: string | null
   className?: string
   /** The states its class's styles may depend on (Tailwind's active:, focus:, disabled:). */
   pressed?: boolean
@@ -345,9 +347,22 @@ function withoutAnimatedProperties(
 // The class's styles come first, so the style prop overrides them, as inline styles do on the web.
 function combinedStyle(element: Node): Style | null {
   const focusedStyle = element.focused ? element.focusedStyle : null
-  if (!element.classStyle && !focusedStyle && !element.baseStyle) return element.style ?? null
+  const placeholderStyle =
+    element.placeholderTextColor == null
+      ? null
+      : { placeholderTextColor: element.placeholderTextColor }
 
-  return { ...element.baseStyle, ...element.classStyle, ...element.style, ...focusedStyle }
+  if (!element.classStyle && !focusedStyle && !element.baseStyle && !placeholderStyle) {
+    return element.style ?? null
+  }
+
+  return {
+    ...element.baseStyle,
+    ...element.classStyle,
+    ...element.style,
+    ...focusedStyle,
+    ...placeholderStyle,
+  }
 }
 
 function classStyleOf(element: Node): Style | undefined {
@@ -363,7 +378,8 @@ function classStyleOf(element: Node): Style | undefined {
 /** Applies a change to what makes up the style (style, class, state), sending only the diff. */
 function updateStyle(
   element: Node,
-  change: Pick<Node, 'style' | 'focusedStyle' | 'className'> & ElementState,
+  change: Pick<Node, 'style' | 'focusedStyle' | 'placeholderTextColor' | 'className'> &
+    ElementState,
 ) {
   const previousStyle = combinedStyle(element)
 
@@ -545,7 +561,9 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
     else if (key === 'pressed') updateStyle(element, { pressed: nextValue })
     else if (isAccessibilityAttribute(key)) updateAccessibility(element, key, nextValue)
     else if (camelize(key) === 'focusedStyle') updateStyle(element, { focusedStyle: nextValue })
-    else if (key === 'disabled') {
+    else if (camelize(key) === 'placeholderTextColor') {
+      updateStyle(element, { placeholderTextColor: nextValue })
+    } else if (key === 'disabled') {
       updateStyle(element, { disabled: isTruthyAttribute(nextValue) })
       native.setProp(element.id, key, nextValue ?? null)
     }

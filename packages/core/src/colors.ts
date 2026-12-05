@@ -1,7 +1,13 @@
 // Converts CSS colors to a single 0xRRGGBBAA number before they cross the bridge, so the native side
 // only deals with numbers.
 
-export const COLOR_PROPERTIES = new Set(['color', 'backgroundColor', 'borderColor', 'shadowColor'])
+export const COLOR_PROPERTIES = new Set([
+  'color',
+  'backgroundColor',
+  'borderColor',
+  'shadowColor',
+  'placeholderTextColor',
+])
 
 const NAMED_COLORS: Record<string, string> = {
   transparent: '#00000000',

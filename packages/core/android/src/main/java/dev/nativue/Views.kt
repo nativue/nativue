@@ -986,6 +986,13 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
             applyThemeColors()
         }
 
+    /** Without a `placeholderTextColor`, the placeholder follows the theme. */
+    var placeholderColor: Int? = null
+        set(value) {
+            field = value
+            applyThemeColors()
+        }
+
     /** keyboardType and secureTextEntry each arrive alone, but the input type comes from both. */
     var keyboardType: String? = null
         set(value) {
@@ -1007,7 +1014,7 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
 
     override fun applyThemeColors() {
         setTextColor(styleColor ?: ThemeColors.text)
-        setHintTextColor(ThemeColors.placeholder)
+        setHintTextColor(placeholderColor ?: ThemeColors.placeholder)
     }
 
     private fun updateInputType() {
