@@ -310,6 +310,7 @@ globalThis.__native = {
   'pluginAsync:notifications.openSettings': resolvesWith(null),
   'plugin:notifications.setForegroundPresentation': () => null,
   windowSize: () => WINDOW,
+  safeAreaInsets: () => ({ top: 47, right: 0, bottom: 34, left: 0 }),
   platform: () => 'ios',
   platformVersion: () => '18.2',
   setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
@@ -600,6 +601,17 @@ assert.equal(rootScreenIds().length, 1) // pushed inside the tab
 const componentsId = topExploreScreenId()
 const tapCount = (count) => renderedTexts(componentsId).includes(`Tapped ${count} times`)
 assert.ok(tapCount(0))
+
+// useSafeAreaInsets(): the window's until the screen reports its own.
+assert.ok(renderedTexts(componentsId).includes('Top 47 · bottom 34'))
+globalThis.__dispatch(componentsId, 'safeareainsetschange', {
+  top: 0,
+  right: 0,
+  bottom: 83,
+  left: 0,
+})
+await settle()
+assert.ok(renderedTexts(componentsId).includes('Top 0 · bottom 83'))
 
 // <ImageBackground>: a box whose first child is the image, filling it, under the content.
 const coverId = findViewId(

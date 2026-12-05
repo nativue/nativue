@@ -392,6 +392,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         put("log") { arguments -> Log.println(LOG_PRIORITIES[arguments[1]] ?: Log.INFO, TAG, "[JS] ${arguments[0]}") }
         put("reportError") { arguments -> reportError(arguments[0] as String, arguments[1] as String) }
         put("windowSize") { _ -> windowSize }
+        put("safeAreaInsets") { _ -> windowSafeAreaInsets }
         put("platform") { _ -> "android" }
         put("platformVersion") { _ -> Build.VERSION.SDK_INT }
         put("openURL", asyncCall { arguments, promise ->
@@ -480,6 +481,9 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
     /** Read from JS, off the main thread: the window's size doesn't need the views. */
     @Volatile private var windowSize = windowSize()
+
+    /** The window's system bars and cutout, in dp, as JS last got them. */
+    @Volatile private var windowSafeAreaInsets = edgeInsetsPayload(listOf(0f, 0f, 0f, 0f))
 
     private fun windowSize(): Map<String, Float> {
         val size = android.graphics.Point()
@@ -1037,6 +1041,13 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "refreshing" -> (view as? ScrollContainerView)?.setRefreshing(isTruthyAttribute(value))
 
+            "edges" -> if (view is SafeAreaView) {
+                val edges = (value as? List<*>) ?: EDGE_NAMES
+                view.paddedEdges = EDGE_NAMES.map { it in edges }
+                node.insetPadding = emptyList() // padded again on the next layout pass
+                rootView.requestLayout()
+            }
+
             "keyboardDismissMode" -> (view as? ScrollContainerView)?.keyboardDismissMode = value as? String ?: "none"
 
             "keyboardShouldPersistTaps" -> (view as? ScrollContainerView)?.dismissesKeyboardOnTap = (value as? String ?: "never") == "never"
@@ -1136,6 +1147,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         val windowInsets = currentWindowInsets() ?: return false
         var didChange = false
 
+        updateWindowSafeAreaInsets(windowInsets.getInsets(SYSTEM_BARS))
+
         for (node in nodesById.values.filter { it.view.isAttachedToWindow }) {
             didChange = when (val view = node.view) {
                 is ScreenView -> fitScreen(node, view, windowInsets)
@@ -1165,6 +1178,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         screen.topInset = (overlap(screen, windowInsets.getInsets(SYSTEM_BARS))[1] * density).toInt()
 
         val contentTop = screen.contentTop
+
+        reportScreenSafeAreaInsets(screen, contentTop, windowInsets)
         if (node.yogaNode.getPadding(YogaEdge.TOP).value != contentTop) {
             node.yogaNode.setPadding(YogaEdge.TOP, contentTop)
             didChange = true
@@ -1172,6 +1187,28 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
         return didChange
     }
+
+    /** For useSafeAreaInsets() in the screen: below a visible header, the top has none. */
+    private fun reportScreenSafeAreaInsets(screen: ScreenView, contentTop: Float, windowInsets: WindowInsetsCompat) {
+        val (left, top, right, bottom) = overlap(screen, windowInsets.getInsets(SYSTEM_BARS))
+        val insets = listOf(left, (top - contentTop).coerceAtLeast(0f), right, bottom)
+
+        if (insets == screen.reportedSafeAreaInsets) return
+
+        screen.reportedSafeAreaInsets = insets
+        screen.onEvent("safeareainsetschange", edgeInsetsPayload(insets))
+    }
+
+    private fun updateWindowSafeAreaInsets(insets: Insets) {
+        val nextInsets = edgeInsetsPayload(listOf(insets.left, insets.top, insets.right, insets.bottom).map { it / density })
+
+        if (nextInsets == windowSafeAreaInsets) return
+
+        windowSafeAreaInsets = nextInsets
+        evaluate { runtime?.call("__safeAreaInsetsChanged", nextInsets) }
+    }
+
+    private fun edgeInsetsPayload(insets: List<Float>): Map<String, Float> = EDGE_NAMES.zip(insets).toMap()
 
     private fun fitTabBar(node: NativeNode, tabBar: TabBarView, windowInsets: WindowInsetsCompat): Boolean {
         tabBar.bottomInset = (overlap(tabBar, windowInsets.getInsets(SYSTEM_BARS))[3] * density).toInt()
@@ -1194,7 +1231,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     }
 
     private fun padByInsets(node: NativeNode, insets: Insets): Boolean {
-        val padding = overlap(node.view, insets)
+        val paddedEdges = (node.view as? SafeAreaView)?.paddedEdges
+        val padding = overlap(node.view, insets).mapIndexed { index, inset ->
+            if (paddedEdges?.get(index) == false) 0f else inset
+        }
         if (padding == node.insetPadding) return false
 
         node.insetPadding = padding
@@ -1232,6 +1272,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         /** What nativue applies to any view, plugin views included: style, accessibility, layout and gestures. */
         val VIEW_PROPS = setOf("style", "accessibility", "onLayout", "onPan", "onPinch", "onRotate")
         val EDGES = listOf(YogaEdge.LEFT, YogaEdge.TOP, YogaEdge.RIGHT, YogaEdge.BOTTOM)
+        val EDGE_NAMES = listOf("left", "top", "right", "bottom")
         val SYSTEM_BARS = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         val IME = WindowInsetsCompat.Type.ime()
         const val SHEET_TOP_GAP = 12f

@@ -130,7 +130,10 @@ class RootView(context: Context) : ContainerView(context) {
     }
 }
 
-class SafeAreaView(context: Context) : ContainerView(context)
+class SafeAreaView(context: Context) : ContainerView(context) {
+    /** Left, top, right, bottom: whether it pads that edge. */
+    var paddedEdges = listOf(true, true, true, true)
+}
 
 class KeyboardAvoidingView(context: Context) : ContainerView(context)
 

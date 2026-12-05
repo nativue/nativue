@@ -27,6 +27,7 @@ import {
   type VNode,
 } from '@vue/runtime-core'
 import { processColor } from './colors'
+import { provideSafeAreaInsets, type EdgeInsets } from './appearance'
 import { FOCUS_KEY, useIsFocused } from './focus'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
@@ -675,6 +676,7 @@ const StackScreen = defineComponent({
 
   setup(props) {
     provideFocus(() => props.navigator.entries.at(-1) === props.entry)
+    const onSafeAreaInsetsChange = provideSafeAreaInsets()
 
     return (): VNode => {
       const { entry, navigator } = props
@@ -682,7 +684,10 @@ const StackScreen = defineComponent({
 
       return h(
         'Screen',
-        nativeScreenProps(entry, options, () => navigator.remove(entry)),
+        {
+          ...nativeScreenProps(entry, options, () => navigator.remove(entry)),
+          onSafeAreaInsetsChange,
+        },
         [screenContent(entry)],
       )
     }
@@ -718,11 +723,17 @@ const StackNavigatorComponent = defineComponent({
 // A page tab gets a single-screen stack, for its header; a layout tab brings its own navigator.
 // Tab options: title / tabBarLabel, tabBarIcon, tabBarBadge, plus the header ones, and
 // lazy: mount the tab's content only when it's first opened (faster startup, a short build on first open).
-function tabContent(tab: Entry, options: ScreenOptions) {
+function tabContent(
+  tab: Entry,
+  options: ScreenOptions,
+  onSafeAreaInsetsChange: (insets: EdgeInsets) => void,
+) {
   if (tab.node.type !== 'page') return screenContent(tab)
 
   return h('ScreenStack', { style: { flex: 1 } }, [
-    h('Screen', nativeScreenProps(tab, options), [screenContent(tab)]),
+    h('Screen', { ...nativeScreenProps(tab, options), onSafeAreaInsetsChange }, [
+      screenContent(tab),
+    ]),
   ])
 }
 
@@ -750,6 +761,9 @@ const TabScreen = defineComponent({
     let hasBeenActive = false // once mounted, a lazy tab stays mounted
 
     provideFocus(isActive)
+    // The page's screen inside the tab reports them; a layout tab's own navigator provides its screens'.
+    const onSafeAreaInsetsChange =
+      props.tab.node.type === 'page' ? provideSafeAreaInsets() : () => {}
 
     return () => {
       const { tab } = props
@@ -761,7 +775,8 @@ const TabScreen = defineComponent({
       }
 
       hasBeenActive ||= isActive()
-      const content = !options.lazy || hasBeenActive ? tabContent(tab, options) : null
+      const content =
+        !options.lazy || hasBeenActive ? tabContent(tab, options, onSafeAreaInsetsChange) : null
 
       return h('Screen', { headerShown: false, tabBarItem }, [content])
     }

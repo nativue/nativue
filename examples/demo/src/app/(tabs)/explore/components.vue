@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, Keyboard, ref, StyleSheet, useTemplateRef, type TextInputMethods } from 'vue'
+import {
+  computed,
+  Keyboard,
+  ref,
+  StyleSheet,
+  useSafeAreaInsets,
+  useTemplateRef,
+  type TextInputMethods,
+} from 'vue'
 import {
   BellIcon,
   CameraIcon,
@@ -34,6 +42,7 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const passwordInput = useTemplateRef<TextInputMethods>('passwordInput')
+const insets = useSafeAreaInsets()
 const notifications = ref(true)
 const tapCount = ref(0)
 const sheetVisible = ref(false)
@@ -112,6 +121,10 @@ const styles = computed(() =>
         <Text :style="styles.accent">{{ pressed ? 'Pressing…' : 'Custom Pressable' }}</Text>
       </Pressable>
       <Button title="System button" @press="tapCount++" />
+    </Section>
+
+    <Section title="Safe area" footer="This screen's, from useSafeAreaInsets().">
+      <Text :style="styles.body">Top {{ insets.top }} · bottom {{ insets.bottom }}</Text>
     </Section>
 
     <Section title="Inputs">

@@ -37,7 +37,9 @@ export {
   Platform,
   useColorScheme,
   useWindowDimensions,
+  useSafeAreaInsets,
   type ColorScheme,
+  type EdgeInsets,
   type PlatformOS,
   type WindowSize,
 } from './appearance'

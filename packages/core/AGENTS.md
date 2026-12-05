@@ -29,6 +29,8 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   `/// <reference types="@nativue/svg/client" />` in `src/env.d.ts`), and a `<style>` inside an `<svg>`
   styles its elements by tag, class and id.
 
+- `<SafeAreaView>` pads every edge by the system bars and notch; `:edges="['top']"` pads only those,
+  so a tab's list can run under the tab bar.
 - Text must be inside a `<Text>`, never directly in a `<View>`.
 - Taps: `<Pressable @press="save">` (also `@long-press`, and `v-slot="{ pressed }"`), or
   `<Button title="Save" @press="save" />`. There is no `@click`.
@@ -92,7 +94,8 @@ Import navigation from `@nativue/core/router`:
 ## APIs
 
 Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `LayoutAnimation`,
-`Platform`, `AsyncStorage`, `Keyboard`, `Dimensions`, `useWindowDimensions`, `useColorScheme`,
+`Platform`, `AsyncStorage`, `Keyboard`, `Dimensions`, `useWindowDimensions`, `useSafeAreaInsets`
+(the screen's `{ top, right, bottom, left }`, live, for floating buttons), `useColorScheme`,
 `AccessibilityInfo`, `requireNativeFunction`, `addNativeListener`, `onOpenURL`, `AppState`,
 `NativeError`, `usePermission`, `openSettings`, `Linking`, `SplashScreen`.
 

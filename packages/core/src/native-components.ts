@@ -35,7 +35,10 @@ declare module '@vue/runtime-core' {
       onRotate?: EventHandler<RotateEvent>
     }>
     Text: NativeComponent
-    SafeAreaView: NativeComponent
+    SafeAreaView: NativeComponent<{
+      /** The edges it pads, all four by default: ['top'] lets content run under a tab bar. */
+      edges?: ('top' | 'right' | 'bottom' | 'left')[]
+    }>
     KeyboardAvoidingView: NativeComponent
     Button: NativeComponent<{ title: string; disabled?: boolean; onPress?: () => void }>
     ScrollView: NativeComponent<{
