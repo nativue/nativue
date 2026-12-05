@@ -481,6 +481,16 @@ final class Bridge {
             enqueue { [unowned self] in rootView.hostWindow?.endEditing(true) }
         }
 
+        define("setInputFocused") { [unowned self] arguments in
+            let (id, focused) = (int(arguments[0]), arguments[1] as? Bool ?? false)
+
+            enqueue { [unowned self] in
+                guard let textInput = nodesById[id]?.view as? TextInputView else { return }
+
+                if focused { textInput.becomeFirstResponder() } else { textInput.resignFirstResponder() }
+            }
+        }
+
         return JavaScriptRuntime(functions: functions) { [unowned self] message, stack in
             reportError(message: message, details: stack)
         }
@@ -773,11 +783,9 @@ final class Bridge {
             dispatchEvent("changetext", toNodeId: id, payload: textInput.text ?? "")
         }, for: .editingChanged)
 
-        // Listening to "did end on exit" also makes the return key close the keyboard, as single-line
-        // inputs are expected to.
-        textInput.addAction(UIAction { [unowned self, unowned textInput] _ in
+        textInput.onSubmit = { [unowned self, unowned textInput] in
             dispatchEvent("submitediting", toNodeId: id, payload: textInput.text ?? "")
-        }, for: .editingDidEndOnExit)
+        }
 
         textInput.addAction(UIAction { [unowned self] _ in
             dispatchEvent("focus", toNodeId: id, payload: nil)
@@ -1067,6 +1075,18 @@ final class Bridge {
 
         case "keyboardType":
             (node.view as? TextInputView)?.keyboardType = TextInputView.keyboardTypes[value as? String ?? ""] ?? .default
+
+        case "autoCapitalize":
+            (node.view as? TextInputView)?.autoCapitalize = value as? String
+
+        case "autoCorrect":
+            (node.view as? TextInputView)?.autoCorrect = value is NSNull ? nil : isTruthyAttribute(value)
+
+        case "autoComplete":
+            (node.view as? TextInputView)?.textContentType = TextInputView.contentTypes[value as? String ?? ""]
+
+        case "returnKeyType":
+            (node.view as? TextInputView)?.returnKeyType = TextInputView.returnKeyTypes[value as? String ?? ""] ?? .default
 
         case "keyboardDismissMode":
             (node.view as? VueScrollView)?.keyboardDismissMode = VueScrollView.keyboardDismissModes[value as? String ?? ""] ?? .none

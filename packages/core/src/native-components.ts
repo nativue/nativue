@@ -62,6 +62,25 @@ declare module '@vue/runtime-core' {
         placeholderTextColor?: string
         keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'email-address' | 'phone-pad' | 'url'
         secureTextEntry?: boolean
+        /** Default 'sentences'; 'none' for email and URL keyboards. */
+        autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
+        /** Off by default for email and URL keyboards on iOS. */
+        autoCorrect?: boolean
+        /** What the system autofills: a saved password for 'current-password', a strong one for 'new-password'. */
+        autoComplete?:
+          | 'off'
+          | 'email'
+          | 'name'
+          | 'given-name'
+          | 'family-name'
+          | 'username'
+          | 'current-password'
+          | 'new-password'
+          | 'one-time-code'
+          | 'tel'
+          | 'postal-code'
+        /** 'next' keeps the keyboard up on return: focus the next field from @submit-editing. */
+        returnKeyType?: 'done' | 'go' | 'next' | 'search' | 'send'
         onChangeText?: (text: string) => void
         disabled?: boolean
         onSubmitEditing?: (text: string) => void

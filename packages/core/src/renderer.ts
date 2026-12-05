@@ -25,7 +25,7 @@ import { FlatListComponent, ImageBackground, Pressable, Swipeable } from './comp
 import { addDevTools, createDevTools, isDevelopment } from './dev-tools'
 import { processBackgroundImage } from './gradients'
 import { StatusBar } from './status-bar'
-import type { LayoutAnimationConfig, Style } from './types'
+import type { LayoutAnimationConfig, Style, TextInputMethods } from './types'
 export * from '@vue/runtime-core'
 export { AccessibilityInfo } from './accessibility'
 export type { AccessibilityProps } from './native-components'
@@ -480,7 +480,10 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
 
     warnIfUnknown(type)
     native.create(element.id, element.type)
-    if (type === 'TextInput') textInputsById.set(element.id, element)
+    if (type === 'TextInput') {
+      textInputsById.set(element.id, element)
+      Object.assign(element, textInputMethods(element.id))
+    }
 
     return element
   },
@@ -667,6 +670,13 @@ export const StyleSheet = {
   create<Styles extends Record<string, Style>>(styles: Styles): Styles {
     return styles
   },
+}
+
+function textInputMethods(id: number): TextInputMethods {
+  return {
+    focus: () => native.setInputFocused(id, true),
+    blur: () => native.setInputFocused(id, false),
+  }
 }
 
 export const Keyboard = {

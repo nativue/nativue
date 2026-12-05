@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -1006,11 +1007,42 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
             updateInputType()
         }
 
+    var autoCapitalize: String? = null
+        set(value) {
+            field = value
+            updateInputType()
+        }
+
+    var autoCorrect: Boolean? = null
+        set(value) {
+            field = value
+            updateInputType()
+        }
+
+    var autoComplete: String? = null
+        set(value) {
+            field = value
+            updateAutofill()
+        }
+
+    var returnKeyType: String? = null
+        set(value) {
+            field = value
+            imeOptions = returnKeyActions[value] ?: EditorInfo.IME_ACTION_DONE
+            if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+        }
+
     // Limitation: A value JS sets on purpose that equals text typed earlier in the same editing session is
     // ignored too; tag each change with a counter if that ever matters.
     private val textsSentToJavaScript = mutableSetOf<String>()
     var isSettingTextFromJavaScript = false
         private set
+
+    // Done, as on iOS: Android would pick Next when a field follows, yet return ends editing unless it's "next".
+    init {
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        updateInputType()
+    }
 
     override fun applyThemeColors() {
         setTextColor(styleColor ?: ThemeColors.text)
@@ -1019,7 +1051,7 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
 
     private fun updateInputType() {
         val keyboardInputType = keyboardInputTypes[keyboardType] ?: InputType.TYPE_CLASS_TEXT
-        val nextInputType = if (isSecure) secureInputType(keyboardInputType) else keyboardInputType
+        val nextInputType = if (isSecure) secureInputType(keyboardInputType) else keyboardInputType or textFlags(keyboardInputType)
         val isDecimal = nextInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
             nextInputType and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0
         // Android sets a password type in monospace and resets the font on leaving one: keep the style's, as on iOS.
@@ -1029,6 +1061,28 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
         typeface = styleTypeface
         // The listener restarts the keyboard with its own input type, the same one.
         if (isDecimal) keyListener = DecimalKeyListener(nextInputType)
+    }
+
+    /** Text only, numbers and phones aside. Emails and URLs aren't sentences: they aren't capitalized by default. */
+    private fun textFlags(keyboardInputType: Int): Int {
+        if (keyboardInputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return 0
+
+        val isPlainText = keyboardInputType and InputType.TYPE_MASK_VARIATION == 0
+        val capitalization = capitalizationFlags[autoCapitalize ?: if (isPlainText) "sentences" else "none"] ?: 0
+        val correction = when (autoCorrect) {
+            true -> InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+            false -> InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            null -> 0
+        }
+
+        return capitalization or correction
+    }
+
+    private fun updateAutofill() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        importantForAutofill = if (autoComplete == "off") IMPORTANT_FOR_AUTOFILL_NO else IMPORTANT_FOR_AUTOFILL_AUTO
+        setAutofillHints(*listOfNotNull(autofillHintsByAutoComplete[autoComplete]).toTypedArray())
     }
 
     fun recordTextSentToJavaScript() {
@@ -1061,6 +1115,34 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
             "phone-pad" to InputType.TYPE_CLASS_PHONE,
             "email-address" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
             "url" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI),
+        )
+
+        private val capitalizationFlags = mapOf(
+            "sentences" to InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+            "words" to InputType.TYPE_TEXT_FLAG_CAP_WORDS,
+            "characters" to InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
+        )
+
+        // The values of View.AUTOFILL_HINT_* and androidx's HintConstants.
+        private val autofillHintsByAutoComplete = mapOf(
+            "email" to "emailAddress",
+            "name" to "personName",
+            "given-name" to "personGivenName",
+            "family-name" to "personFamilyName",
+            "username" to "username",
+            "current-password" to "password",
+            "new-password" to "newPassword",
+            "one-time-code" to "smsOTPCode",
+            "tel" to "phone",
+            "postal-code" to "postalCode",
+        )
+
+        private val returnKeyActions = mapOf(
+            "done" to EditorInfo.IME_ACTION_DONE,
+            "go" to EditorInfo.IME_ACTION_GO,
+            "next" to EditorInfo.IME_ACTION_NEXT,
+            "search" to EditorInfo.IME_ACTION_SEARCH,
+            "send" to EditorInfo.IME_ACTION_SEND,
         )
 
         /**

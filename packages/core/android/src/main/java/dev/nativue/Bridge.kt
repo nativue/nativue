@@ -17,6 +17,7 @@ import android.util.Base64
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -464,6 +465,12 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         }
         put("setTimer") { arguments -> setTimer(int(arguments[0]), int(arguments[1])) }
         put("dismissKeyboard") { _ -> enqueue(::dismissKeyboard) }
+        put("setInputFocused") { arguments ->
+            val id = int(arguments[0])
+            val focused = arguments[1] == true
+
+            enqueue { setInputFocused(id, focused) }
+        }
         putAll(storageFunctions())
         putAll(animatedFunctions())
         putAll(layoutAnimationFunctions())
@@ -852,10 +859,14 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
                 dispatchEvent("changetext", id, text.toString())
             }
         })
-        // The return key closes the keyboard and ends editing, as single-line inputs do on iOS too.
-        textInput.setOnEditorActionListener { _, _, _ ->
-            dispatchEvent("submitediting", id, textInput.text.toString())
-            hideKeyboard(textInput)
+        // The return key closes the keyboard and ends editing, as on iOS. "next" keeps it up: @submit-editing
+        // focuses the next field.
+        // A hardware Enter comes as a key down and a key up: one submit.
+        textInput.setOnEditorActionListener { _, _, event ->
+            if (event == null || event.action == KeyEvent.ACTION_DOWN) {
+                dispatchEvent("submitediting", id, textInput.text.toString())
+                if (textInput.returnKeyType != "next") hideKeyboard(textInput)
+            }
             true
         }
         textInput.setOnFocusChangeListener { _, hasFocus -> dispatchEvent(if (hasFocus) "focus" else "blur", id, null) }
@@ -907,6 +918,21 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         val inputMethodManager = activity.getSystemService(InputMethodManager::class.java)
         inputMethodManager.hideSoftInputFromWindow(rootView.windowToken, 0)
         activity.currentFocus?.clearFocus()
+    }
+
+    private fun setInputFocused(id: Int, focused: Boolean) {
+        val textInput = nodesById[id]?.view as? TextInputView ?: return
+
+        if (!focused) {
+            if (textInput.hasFocus()) hideKeyboard(textInput)
+            return
+        }
+
+        textInput.requestFocus()
+        // After the keyboard has switched to the field, or it ignores the call.
+        textInput.post {
+            activity.getSystemService(InputMethodManager::class.java).showSoftInput(textInput, InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     private fun setText(text: String, id: Int) {
@@ -1027,6 +1053,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "secureTextEntry" -> (view as? TextInputView)?.isSecure = isTruthyAttribute(value)
             "keyboardType" -> (view as? TextInputView)?.keyboardType = value as? String
+            "autoCapitalize" -> (view as? TextInputView)?.autoCapitalize = value as? String
+            "autoCorrect" -> (view as? TextInputView)?.autoCorrect = value?.let { isTruthyAttribute(it) }
+            "autoComplete" -> (view as? TextInputView)?.autoComplete = value as? String
+            "returnKeyType" -> (view as? TextInputView)?.returnKeyType = value as? String
 
             "source" -> (view as? RemoteImageView)?.load(value as? String)
 
