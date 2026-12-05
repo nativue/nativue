@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, Keyboard, ref, StyleSheet } from 'vue'
+import { computed, Keyboard, ref, StyleSheet, useTemplateRef, type TextInputMethods } from 'vue'
 import {
   BellIcon,
   CameraIcon,
@@ -31,6 +31,9 @@ const COLORED_ICONS = [
 const STROKE_WIDTHS = [1, 1.5, 2, 2.5, 3]
 
 const name = ref('')
+const email = ref('')
+const password = ref('')
+const passwordInput = useTemplateRef<TextInputMethods>('passwordInput')
 const notifications = ref(true)
 const tapCount = ref(0)
 const sheetVisible = ref(false)
@@ -120,6 +123,26 @@ const styles = computed(() =>
         :focused-style="styles.inputFocused"
       />
       <Text :style="styles.body">Hello, {{ name || 'stranger' }} 👋</Text>
+      <TextInput
+        v-model="email"
+        placeholder="Email"
+        keyboard-type="email-address"
+        auto-complete="email"
+        return-key-type="next"
+        :style="styles.input"
+        :focused-style="styles.inputFocused"
+        @submit-editing="passwordInput?.focus()"
+      />
+      <TextInput
+        ref="passwordInput"
+        v-model="password"
+        placeholder="Password"
+        secure-text-entry
+        auto-complete="current-password"
+        return-key-type="done"
+        :style="styles.input"
+        :focused-style="styles.inputFocused"
+      />
       <FieldRow label="Notifications" :detail="notifications ? 'On' : 'Off'">
         <Switch v-model="notifications" />
       </FieldRow>

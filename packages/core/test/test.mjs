@@ -95,6 +95,8 @@ function resolvesWith(value) {
   return (callId) => setTimeout(() => globalThis.__asyncFunctionFinished(callId, value, null))
 }
 
+const inputFocusCalls = []
+
 globalThis.__native = {
   'plugin:haptics.impact': (style) => hapticsCalls.push(['impact', style]),
   'plugin:haptics.notification': (type) => hapticsCalls.push(['notification', type]),
@@ -341,6 +343,7 @@ globalThis.__native = {
   setText: (id, text) => (viewsById[id].text = text),
 
   dismissKeyboard: () => keyboardDismissCount++,
+  setInputFocused: (id, focused) => inputFocusCalls.push([id, focused]),
   configureNextLayoutAnimation: (config) => layoutAnimations.push(config),
 
   createAnimatedNode: (id, config) => (animated.nodes[id] = config),
@@ -672,6 +675,15 @@ globalThis.__dispatch(nameInputId, 'changetext', 'Ana ')
 await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
 assert.equal(viewsById[nameInputId].props.value, '') // the field keeps what was typed
+
+// return-key-type="next": submitting the email focuses the password, through its template ref.
+const [, emailInputId, passwordInputId] = renderedViewIds(componentsId).filter(
+  (id) => viewsById[id].type === 'TextInput',
+)
+assert.equal(viewsById[emailInputId].props.returnKeyType, 'next')
+assert.equal(viewsById[emailInputId].props.autoComplete, 'email')
+globalThis.__dispatch(emailInputId, 'submitediting', '')
+assert.deepEqual(inputFocusCalls, [[passwordInputId, true]])
 
 globalThis.__dispatch(descendantOfType(componentsId, 'Switch'), 'valuechange', false)
 await settle()

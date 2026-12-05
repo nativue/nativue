@@ -31,17 +31,21 @@ const email = ref('')
 
 ## Props
 
-| Prop                     | Type                                                                                 | Description                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `v-model`                | `string`                                                                             | the text, kept in sync both ways                                                |
-| `value`                  | `string`                                                                             | the text, without `v-model`: pair it with `@change-text`                        |
-| `placeholder`            | `string`                                                                             | shown while empty                                                               |
-| `placeholder-text-color` | `string`                                                                             | the placeholder's color; without it, the system's, light or dark with the phone |
-| `keyboard-type`          | `'default' \| 'numeric' \| 'decimal-pad' \| 'email-address' \| 'phone-pad' \| 'url'` | which keyboard opens                                                            |
-| `secure-text-entry`      | `boolean`                                                                            | hides the text, for passwords                                                   |
-| `disabled`               | `boolean`                                                                            | can't be edited                                                                 |
-| `style`                  | `Style`                                                                              | box and text styles (`color`, `fontSize`...)                                    |
-| `focused-style`          | `Style`                                                                              | merged over `style` while the field has focus                                   |
+| Prop                     | Type                                                                                                                                                             | Description                                                                                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v-model`                | `string`                                                                                                                                                         | the text, kept in sync both ways                                                                                                                          |
+| `value`                  | `string`                                                                                                                                                         | the text, without `v-model`: pair it with `@change-text`                                                                                                  |
+| `placeholder`            | `string`                                                                                                                                                         | shown while empty                                                                                                                                         |
+| `placeholder-text-color` | `string`                                                                                                                                                         | the placeholder's color; without it, the system's, light or dark with the phone                                                                           |
+| `keyboard-type`          | `'default' \| 'numeric' \| 'decimal-pad' \| 'email-address' \| 'phone-pad' \| 'url'`                                                                             | which keyboard opens                                                                                                                                      |
+| `secure-text-entry`      | `boolean`                                                                                                                                                        | hides the text, for passwords                                                                                                                             |
+| `auto-capitalize`        | `'none' \| 'sentences' \| 'words' \| 'characters'`                                                                                                               | which letters start capitalized; `sentences` by default, `none` with the `email-address` and `url` keyboards                                              |
+| `auto-correct`           | `boolean`                                                                                                                                                        | autocorrection; on by default, off with the `email-address` and `url` keyboards on iOS                                                                    |
+| `auto-complete`          | `'off' \| 'email' \| 'name' \| 'given-name' \| 'family-name' \| 'username' \| 'current-password' \| 'new-password' \| 'one-time-code' \| 'tel' \| 'postal-code'` | what the system autofills: a saved password for `current-password`, a strong one for `new-password`; `off` turns it off on Android, iOS may still suggest |
+| `return-key-type`        | `'done' \| 'go' \| 'next' \| 'search' \| 'send'`                                                                                                                 | what the return key says; `next` keeps the keyboard up (see [Forms](#forms))                                                                              |
+| `disabled`               | `boolean`                                                                                                                                                        | can't be edited                                                                                                                                           |
+| `style`                  | `Style`                                                                                                                                                          | box and text styles (`color`, `fontSize`...)                                                                                                              |
+| `focused-style`          | `Style`                                                                                                                                                          | merged over `style` while the field has focus                                                                                                             |
 
 ## Events
 
@@ -51,6 +55,48 @@ const email = ref('')
 | `@submit-editing` | `string` | when the keyboard's return key is tapped |
 | `@focus`          |          | when the field gains focus               |
 | `@blur`           |          | when the field loses focus               |
+
+## Methods
+
+Through a template ref, typed with `TextInputMethods`:
+
+| Method    | Does                                    |
+| --------- | --------------------------------------- |
+| `focus()` | focuses the field, opening the keyboard |
+| `blur()`  | ends editing, closing the keyboard      |
+
+## Forms
+
+`return-key-type="next"` keeps the keyboard up when return is tapped: focus the next field from
+`@submit-editing`. The last field's return key closes the keyboard.
+
+```vue
+<script setup lang="ts">
+import { ref, useTemplateRef, type TextInputMethods } from 'vue'
+
+const email = ref('')
+const password = ref('')
+const passwordInput = useTemplateRef<TextInputMethods>('passwordInput')
+</script>
+
+<template>
+  <TextInput
+    v-model="email"
+    keyboard-type="email-address"
+    auto-complete="email"
+    return-key-type="next"
+    @submit-editing="passwordInput?.focus()"
+  />
+  <TextInput
+    ref="passwordInput"
+    v-model="password"
+    secure-text-entry
+    auto-complete="current-password"
+    return-key-type="go"
+    @submit-editing="signIn"
+  />
+</template>
+```
 
 ## Keyboard
 

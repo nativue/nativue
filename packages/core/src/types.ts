@@ -121,6 +121,13 @@ export interface RotateEvent {
   velocity: number
 }
 
+/** A <TextInput>'s template ref: `useTemplateRef<TextInputMethods>('password')`. */
+export interface TextInputMethods {
+  /** Focuses the field and opens the keyboard: from @submit-editing, the next field of a form. */
+  focus(): void
+  blur(): void
+}
+
 export interface LayoutAnimationConfig {
   type: 'easeInEaseOut' | 'linear' | 'spring'
   duration: number
@@ -158,6 +165,7 @@ export interface NativeModule {
   setText(id: number, text: string): void
   setTimer(timerId: number, delay: number): void
   dismissKeyboard(): void
+  setInputFocused(id: number, focused: boolean): void
   configureNextLayoutAnimation(config: LayoutAnimationConfig): void
 
   createAnimatedNode(id: number, config: object): void
