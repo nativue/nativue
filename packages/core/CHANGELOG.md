@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.25.0](https://github.com/nativue/nativue/compare/core-v0.24.0...core-v0.25.0) (2026-12-05)
+
+
+### Features
+
+* autoCapitalize, autoCorrect, autoComplete and returnKeyType on TextInput, and focus() from its ref ([#107](https://github.com/nativue/nativue/issues/107)) ([f39571d](https://github.com/nativue/nativue/commit/f39571dd67e0f35658f71309397ca93839d804bc))
+* edges on SafeAreaView, and useSafeAreaInsets() ([#111](https://github.com/nativue/nativue/issues/111)) ([1dc5db8](https://github.com/nativue/nativue/commit/1dc5db8db39bbdf1b3c15e0593595bd44ab9d006))
+* fontFamily for bundled fonts and fontVariant tabular-nums, font-* and tabular-nums in tailwind ([#110](https://github.com/nativue/nativue/issues/110)) ([68d0af2](https://github.com/nativue/nativue/commit/68d0af20aad53298724f9c9ec0dfb27db64c9c89))
+* placeholderTextColor on TextInput, placeholder: variant in tailwind ([#105](https://github.com/nativue/nativue/issues/105)) ([fd8911d](https://github.com/nativue/nativue/commit/fd8911df6abe1f15c79cc523ee265b87f4908631))
+
 ## [0.24.0](https://github.com/nativue/nativue/compare/core-v0.23.1...core-v0.24.0) (2026-12-04)
 
 
