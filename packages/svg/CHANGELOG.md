@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/nativue/nativue/compare/svg-v0.2.0...svg-v0.2.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **svg:** require the core that has BundledFonts ([#117](https://github.com/nativue/nativue/issues/117)) ([db47f8d](https://github.com/nativue/nativue/commit/db47f8db8ee3f51420494fc8548f605a8ca9e64f))
+
 ## [0.2.0](https://github.com/nativue/nativue/compare/svg-v0.1.0...svg-v0.2.0) (2026-12-07)
 
 

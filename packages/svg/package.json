@@ -1,6 +1,6 @@
 {
   "name": "@nativue/svg",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "<svg> in nativue apps, as on the web: charts, illustrations and icons drawn natively",
   "keywords": [
     "vue",
