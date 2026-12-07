@@ -56,7 +56,6 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
     private var navigationControllers: [UINavigationController] { [navigationController] + modalNavigationControllers }
 
-    /// Its top navigation controller has a screen to go back to.
     var canGoBack: Bool { (navigationControllers.last?.viewControllers.count ?? 0) > 1 }
 
     override init(frame: CGRect) {
@@ -200,7 +199,7 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
         configure(modalNavigationController)
         modalNavigationController.setViewControllers(group, animated: false)
-        modalNavigationController.isModalInPresentation = !group[0].gestureEnabled
+        modalNavigationController.isModalInPresentation = !(group.last?.gestureEnabled ?? true)
         modalNavigationController.modalPresentationStyle =
             Self.modalPresentationStyles[group[0].stackPresentation] ?? .automatic
         modalNavigationController.presentationController?.delegate = self
@@ -255,6 +254,9 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
     ) {
         let screen = viewController as? ScreenController
         let hidesHeader = !(screen?.headerShown ?? true)
+
+        // A modal's swipe down follows its top screen.
+        navigationController.isModalInPresentation = !(screen?.gestureEnabled ?? true)
 
         // Touching the bar during an interactive pop (edge swipe) commits its transition at once, so the
         // previous screen's large title would jump in as soon as the swipe starts: only change what changes.
@@ -353,6 +355,7 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
         navigationController.loadViewIfNeeded()
 
         let delegate = SwipeBackDelegate()
+
         delegate.navigationController = navigationController
         navigationController.interactivePopGestureRecognizer?.delegate = delegate
         if #available(iOS 26, *) { navigationController.interactiveContentPopGestureRecognizer?.delegate = delegate }
@@ -376,14 +379,20 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
             && scrollView(panning: otherGestureRecognizer) != nil
     }
 
+    /// The content swipe waits for the screen's own drags (a row's swipe actions, a pan, a map), and for a
+    /// scroll view's when it scrolls sideways: one that only scrolls down lets a sideways swipe go back.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        guard gestureRecognizer !== navigationController?.interactivePopGestureRecognizer,
-              let scrollView = scrollView(panning: otherGestureRecognizer) else { return false }
+        let edgeSwipe = navigationController?.interactivePopGestureRecognizer
+        guard gestureRecognizer !== edgeSwipe, otherGestureRecognizer !== edgeSwipe else { return false }
 
-        return scrollView.contentSize.width > scrollView.bounds.width
+        if let scrollView = scrollView(panning: otherGestureRecognizer) {
+            return scrollView.contentSize.width > scrollView.bounds.width
+        }
+
+        return otherGestureRecognizer is UIPanGestureRecognizer
     }
 
     private func scrollView(panning gestureRecognizer: UIGestureRecognizer) -> UIScrollView? {

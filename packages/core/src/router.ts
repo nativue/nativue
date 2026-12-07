@@ -63,7 +63,10 @@ export interface ScreenOptions {
   headerRight?: HeaderItem[]
   headerLeft?: HeaderItem[]
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
-  /** iOS: the edge swipe back from this screen; true by default. Android's system back always works. */
+  /**
+   * iOS: swiping back from this screen (from the edge, and from the content on iOS 26+), and swiping its
+   * modal down; true by default. Android's system back always goes back.
+   */
   gestureEnabled?: boolean
   // <Tabs> only
   tabBarLabel?: string
