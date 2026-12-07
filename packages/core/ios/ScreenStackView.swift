@@ -56,6 +56,9 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
     private var navigationControllers: [UINavigationController] { [navigationController] + modalNavigationControllers }
 
+    /// Its top navigation controller has a screen to go back to.
+    var canGoBack: Bool { (navigationControllers.last?.viewControllers.count ?? 0) > 1 }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
 
@@ -79,6 +82,7 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
     private func configure(_ navigationController: UINavigationController) {
         navigationController.delegate = self
         navigationController.navigationBar.prefersLargeTitles = true // screens opt in per navigationItem
+        SwipeBackDelegate.install(on: navigationController)
     }
 
     /// Also called when JS moves a screen, so it drops the old position first.
@@ -196,6 +200,7 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
         configure(modalNavigationController)
         modalNavigationController.setViewControllers(group, animated: false)
+        modalNavigationController.isModalInPresentation = !group[0].gestureEnabled
         modalNavigationController.modalPresentationStyle =
             Self.modalPresentationStyles[group[0].stackPresentation] ?? .automatic
         modalNavigationController.presentationController?.delegate = self
@@ -254,8 +259,12 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         // Touching the bar during an interactive pop (edge swipe) commits its transition at once, so the
         // previous screen's large title would jump in as soon as the swipe starts: only change what changes.
         if navigationController.isNavigationBarHidden != hidesHeader {
-            if hidesHeader, let coordinator = navigationController.transitionCoordinator, coordinator.isInteractive {
-                hideHeaderWhenSwipeCompletes(in: navigationController, coordinator: coordinator)
+            if let coordinator = navigationController.transitionCoordinator, coordinator.isInteractive {
+                if hidesHeader {
+                    hideHeaderWhenSwipeCompletes(in: navigationController, coordinator: coordinator)
+                } else {
+                    showHeaderAlongsideSwipe(in: navigationController, coordinator: coordinator)
+                }
             } else {
                 navigationController.setNavigationBarHidden(hidesHeader, animated: animated)
             }
@@ -295,6 +304,24 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         })
     }
 
+    /// Swiping back from a screen without a header to one with it: the bar fades in with the swipe, and goes
+    /// away again if it's cancelled.
+    private func showHeaderAlongsideSwipe(
+        in navigationController: UINavigationController,
+        coordinator: UIViewControllerTransitionCoordinator
+    ) {
+        let navigationBar = navigationController.navigationBar
+
+        navigationBar.alpha = 0
+        navigationController.setNavigationBarHidden(false, animated: false)
+        coordinator.animate(alongsideTransition: { _ in
+            navigationBar.alpha = 1
+        }, completion: { context in
+            navigationBar.alpha = 1
+            if context.isCancelled { navigationController.setNavigationBarHidden(true, animated: false) }
+        })
+    }
+
     /// Screens of this navigation controller's group that left it without JS asking were popped natively.
     func navigationController(
         _ navigationController: UINavigationController,
@@ -308,5 +335,72 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
         let shownScreens = navigationController.viewControllers
         reportDismissed(groups[groupIndex].filter { screen in !shownScreens.contains { $0 === screen } })
+    }
+}
+
+/// The swipes back: from the left edge, and on iOS 26+ from anywhere on the content. UIKit's own delegate
+/// refuses both once the bar is hidden (headerShown: false), so this one replaces it: they go back whenever
+/// there's a screen to go back to, unless the top one turned them off (gestureEnabled) or a nested stack can
+/// go back first. The edge swipe goes before scrolling; the content swipe waits for a horizontal scroll.
+private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
+    private static var key = 0
+
+    private weak var navigationController: UINavigationController?
+
+    /// Kept by the navigation controller: the recognizers' delegate is weak.
+    static func install(on navigationController: UINavigationController) {
+        // UIKit makes the recognizers with the navigation controller's view.
+        navigationController.loadViewIfNeeded()
+
+        let delegate = SwipeBackDelegate()
+        delegate.navigationController = navigationController
+        navigationController.interactivePopGestureRecognizer?.delegate = delegate
+        if #available(iOS 26, *) { navigationController.interactiveContentPopGestureRecognizer?.delegate = delegate }
+        objc_setAssociatedObject(navigationController, &key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let navigationController, navigationController.viewControllers.count > 1,
+              navigationController.transitionCoordinator == nil else { return false }
+
+        let topScreen = navigationController.topViewController as? ScreenController
+
+        return topScreen?.gestureEnabled != false && topScreen.map(hasNestedStackThatCanGoBack) != true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === navigationController?.interactivePopGestureRecognizer
+            && scrollView(panning: otherGestureRecognizer) != nil
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        guard gestureRecognizer !== navigationController?.interactivePopGestureRecognizer,
+              let scrollView = scrollView(panning: otherGestureRecognizer) else { return false }
+
+        return scrollView.contentSize.width > scrollView.bounds.width
+    }
+
+    private func scrollView(panning gestureRecognizer: UIGestureRecognizer) -> UIScrollView? {
+        guard let scrollView = gestureRecognizer.view as? UIScrollView,
+              scrollView.panGestureRecognizer === gestureRecognizer else { return nil }
+
+        return scrollView
+    }
+
+    private func hasNestedStackThatCanGoBack(_ screen: ScreenController) -> Bool {
+        var views = screen.view.subviews
+
+        while let view = views.popLast() {
+            if let stack = view as? ScreenStackView, stack.canGoBack { return true }
+            views.append(contentsOf: view.subviews)
+        }
+
+        return false
     }
 }

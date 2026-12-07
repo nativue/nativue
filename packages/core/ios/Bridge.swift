@@ -999,6 +999,9 @@ final class Bridge {
         case "headerShown":
             screenController(id)?.headerShown = isTruthyAttribute(value)
 
+        case "gestureEnabled":
+            screenController(id)?.gestureEnabled = value is NSNull || isTruthyAttribute(value)
+
         case "headerLargeTitle":
             screenController(id)?.navigationItem.largeTitleDisplayMode = isTruthyAttribute(value) ? .always : .never
 

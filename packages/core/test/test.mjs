@@ -575,6 +575,7 @@ await settle()
 assert.equal(tabBar.props.selectedIndex, 1)
 assert.deepEqual(exploreScreenIds().map(titleOf), ['Explore'])
 assert.equal(viewsById[exploreScreenIds()[0]].props.headerShown, false) // its own header in the content
+assert.equal(viewsById[exploreScreenIds()[0]].props.gestureEnabled, true) // the swipe back, header or not
 
 // ---------- Explore catalog ----------
 

@@ -7,7 +7,8 @@ import Section from '@/components/Section.vue'
 import { colors } from '@/lib/theme'
 
 const router = useRouter()
-const depth = Number(useLocalSearchParams<{ depth: string }>().depth)
+const params = useLocalSearchParams<{ depth: string; header?: string }>()
+const depth = Number(params.depth)
 
 const styles = computed(() =>
   StyleSheet.create({
@@ -19,7 +20,7 @@ const styles = computed(() =>
 
 <template>
   <Page>
-    <Stack.Screen :options="{ title: `Screen ${depth}` }" />
+    <Stack.Screen :options="{ title: `Screen ${depth}`, headerShown: params.header !== 'off' }" />
 
     <View>
       <Text :style="styles.depth">{{ depth }}</Text>

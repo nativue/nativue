@@ -26,6 +26,11 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
+    /// A modal's too: it can't be swiped down without it.
+    var gestureEnabled = true {
+        didSet { if isModal { navigationController?.isModalInPresentation = !gestureEnabled } }
+    }
+
     private var reportedSafeAreaInsets: UIEdgeInsets?
 
     init() {
