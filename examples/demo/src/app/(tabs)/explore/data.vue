@@ -9,6 +9,8 @@ import { colors, radius } from '@/lib/theme'
 
 const POSTS_URL = 'https://jsonplaceholder.typicode.com/posts?_limit=5'
 const VISITS_KEY = 'dataPageVisits'
+// Sends 20 bytes, one at a time, over 4 seconds.
+const DRIP_URL = 'https://httpbin.org/drip?duration=4&numbytes=20&delay=0'
 
 interface Post {
   id: number
@@ -21,6 +23,8 @@ const errorMessage = ref('')
 const visits = ref(0)
 const seconds = ref(0)
 const ticking = ref(true)
+const streamedText = ref('')
+const streaming = ref(false)
 
 let clockId: number | null = null
 
@@ -46,6 +50,26 @@ async function loadPosts() {
     errorMessage.value = (error as Error).message
   } finally {
     loading.value = false
+  }
+}
+
+// response.body: the bytes as they arrive, not all at the end.
+async function streamDrip() {
+  streaming.value = true
+  streamedText.value = ''
+
+  try {
+    const response = await fetch(DRIP_URL)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+
+    for (let result = await reader.read(); !result.done; result = await reader.read()) {
+      streamedText.value += decoder.decode(result.value, { stream: true })
+    }
+  } catch (error) {
+    streamedText.value = `Error: ${(error as Error).message}`
+  } finally {
+    streaming.value = false
   }
 }
 
@@ -97,6 +121,18 @@ onUnmounted(stopClock)
       <View v-for="post in posts" :key="post.id" :style="styles.post">
         <Text :style="styles.postTitle">{{ post.title }}</Text>
       </View>
+    </Section>
+
+    <Section
+      title="Streaming"
+      footer="response.body reads the bytes as they arrive: 20 over 4 seconds."
+    >
+      <PrimaryButton
+        title="Stream a response"
+        :tint="colors.teal"
+        @press="streaming || streamDrip()"
+      />
+      <Text :style="styles.value">{{ streamedText || ' ' }}</Text>
     </Section>
 
     <Section

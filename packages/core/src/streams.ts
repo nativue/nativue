@@ -1,6 +1,6 @@
 // ReadableStream, like the browser's (Hermes has none), for Blob.stream(): read with getReader() or
 // iterate it. Chunks are pulled only when read.
-// Limitation: Default readers only: no pipeTo/pipeThrough, tee, byte (BYOB) readers or queuing strategies.
+// Limitation: Default readers only: no pipeTo/pipeThrough, byte (BYOB) readers or queuing strategies.
 // Use a full web streams polyfill if a library needs those.
 
 export interface UnderlyingSource<Chunk> {
@@ -103,6 +103,46 @@ export class ReadableStream<Chunk = Uint8Array> {
 
   [Symbol.asyncIterator](): AsyncIterableIterator<Chunk> {
     return this.values()
+  }
+
+  /** Two streams with the same chunks, each read on its own: Response.clone(). */
+  tee(): [ReadableStream<Chunk>, ReadableStream<Chunk>] {
+    const reader = this.getReader()
+    const branches: { controller: ReadableStreamDefaultController<Chunk>; canceled: boolean }[] = []
+    let reading: Promise<void> | null = null
+
+    const readForBoth = () =>
+      (reading ??= reader.read().then(
+        (result) => {
+          reading = null
+          for (const branch of branches.filter(({ canceled }) => !canceled)) {
+            if (result.done) branch.controller.close()
+            else branch.controller.enqueue(result.value)
+          }
+        },
+        (error) => branches.forEach(({ controller }) => controller.error(error)),
+      ))
+
+    const makeBranch = () => {
+      const branch = {
+        controller: null as unknown as ReadableStreamDefaultController<Chunk>,
+        canceled: false,
+      }
+
+      return new ReadableStream<Chunk>({
+        start: (controller) => {
+          branch.controller = controller
+          branches.push(branch)
+        },
+        pull: readForBoth,
+        cancel: (reason) => {
+          branch.canceled = true
+          if (branches.every(({ canceled }) => canceled)) return reader.cancel(reason)
+        },
+      })
+    }
+
+    return [makeBranch(), makeBranch()]
   }
 
   // ---------- For the reader and the controller ----------

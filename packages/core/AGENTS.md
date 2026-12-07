@@ -119,7 +119,9 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
   `clear`; promise-based, string values. Store objects as JSON. For large data or queries, use
   `@nativue/sqlite`.
 - `fetch`, `XMLHttpRequest`, `Blob`, `FileReader`, `URL`, `URLSearchParams`, timers and `console`
-  work as on the web, with no import. Release builds leave out `console.log`, `info`, `debug`,
+  work as on the web, with no import. `fetch` streams: `response.body.getReader()` with
+  `TextDecoder` and `{ stream: true }` (Server-Sent Events from an LLM, NDJSON); SDKs that read it
+  with `getReader()` or `for await` (the Anthropic SDK) work, `pipeThrough()` needs a polyfill. Release builds leave out `console.log`, `info`, `debug`,
   `trace`, `table`, `dir` and `group` calls; `warn`, `error` and `assert` stay.
 - Accessibility: `role` and `aria-*` attributes (`aria-label`, `aria-hidden`...) on any component.
 

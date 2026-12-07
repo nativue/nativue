@@ -553,12 +553,13 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         "configureNextLayoutAnimation" to { arguments -> nextLayoutAnimation = arguments[0] as? Map<*, *> },
     )
 
-    /** XMLHttpRequest's native side (Networking); fetch is built on it in JS. */
+    /** The native side of XMLHttpRequest and fetch (Networking). */
     private fun networkingFunctions(): Map<String, NativeFunction> = mapOf(
         "sendRequest" to { arguments ->
             networking.send((arguments[0] as Number).toInt(), arguments[1] as? Map<*, *> ?: emptyMap<String, Any>(), runtime)
         },
         "abortRequest" to { arguments -> networking.abort((arguments[0] as Number).toInt()) },
+        "streamResponse" to { arguments -> networking.streamResponse((arguments[0] as Number).toInt()) },
     )
 
     /**
