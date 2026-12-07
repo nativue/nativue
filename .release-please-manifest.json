@@ -19,7 +19,7 @@
   "packages/secure-store": "0.1.0",
   "packages/share": "0.1.0",
   "packages/sqlite": "0.7.0",
-  "packages/svg": "0.2.0",
+  "packages/svg": "0.2.1",
   "packages/symbols": "0.1.1",
   "packages/tailwind": "0.5.0",
   "packages/webview": "0.1.0"
