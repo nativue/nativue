@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.26.0](https://github.com/nativue/nativue/compare/core-v0.25.0...core-v0.26.0) (2026-12-07)
+
+
+### Features
+
+* **android:** run requests with OkHttp: any method, HTTP/2, pooled connections ([#116](https://github.com/nativue/nativue/issues/116)) ([ef2ca2b](https://github.com/nativue/nativue/commit/ef2ca2b5ab5f53ddee270c25ad5372246b72082e))
+* **ios:** swipe back on screens without a header, and gestureEnabled ([#114](https://github.com/nativue/nativue/issues/114)) ([a05ba48](https://github.com/nativue/nativue/commit/a05ba4869266692fddc32c49ffb2fcd2254763dc))
+* stream fetch response bodies through response.body ([#115](https://github.com/nativue/nativue/issues/115)) ([f38a392](https://github.com/nativue/nativue/commit/f38a39299283de8ca43ac9b84b7f95fc8b12fa97))
+* **svg:** bundled fonts in text, through core's BundledFonts ([#112](https://github.com/nativue/nativue/issues/112)) ([269a86d](https://github.com/nativue/nativue/commit/269a86def7db1ceb278cf2570621b80ee491959e))
+
 ## [0.25.0](https://github.com/nativue/nativue/compare/core-v0.24.0...core-v0.25.0) (2026-12-05)
 
 
