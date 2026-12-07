@@ -26,8 +26,15 @@ const styles = computed(() =>
   <Page>
     <Stack.Screen :options="{ title: 'Navigation' }" />
 
-    <Section title="Stack" footer="Screens are pushed on the platform's native navigation stack.">
+    <Section
+      title="Stack"
+      footer="Screens are pushed on the platform's native navigation stack. Swipe from the left edge to go back, with a header or without."
+    >
       <PrimaryButton title="Push a screen" @press="router.push('/explore/navigation/1')" />
+      <Button
+        title="Push a screen without a header"
+        @press="router.push('/explore/navigation/1?header=off')"
+      />
     </Section>
 
     <Section title="Modal" footer="A route with presentation: 'modal' in the root layout.">

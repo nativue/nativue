@@ -79,21 +79,22 @@ its own history.
 
 ## Screen options
 
-| Option                                             | Type                                                    | Description                                                               |
-| -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `title`                                            | `string`                                                | the header's title, and the tab's label                                   |
-| `headerShown`                                      | `boolean`                                               | `false` hides the header                                                  |
-| `headerLargeTitle`                                 | `boolean`                                               | iOS's large title, which collapses as the content scrolls                 |
-| `headerBackTitle`                                  | `string`                                                | the back button's text on the next screen (iOS)                           |
-| `headerTintColor`                                  | `string`                                                | the color of the header's buttons                                         |
-| `headerRight`, `headerLeft`                        | `HeaderItem[]`                                          | buttons in the header, see below                                          |
-| `presentation`                                     | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                           |
-| `tabBarLabel`                                      | `string`                                                | the tab's label, when it differs from `title`                             |
-| `tabBarIcon`                                       | an icon, see below                                      | the tab's icon                                                            |
-| `tabBarBadge`                                      | `string \| number`                                      | a badge on the tab                                                        |
-| `tabBarActiveTintColor`, `tabBarInactiveTintColor` | `string`                                                | the tab bar's colors: set them in `<Tabs :screen-options>`                |
-| `tabBarBackgroundColor`                            | `string`                                                | the tab bar's background (Android and iOS 18; iOS 26 keeps its glass bar) |
-| `lazy`                                             | `boolean`                                               | in `<Tabs>`: builds the tab only when it's first opened                   |
+| Option                                             | Type                                                    | Description                                                                                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`                                            | `string`                                                | the header's title, and the tab's label                                                                                                                             |
+| `headerShown`                                      | `boolean`                                               | `false` hides the header                                                                                                                                            |
+| `headerLargeTitle`                                 | `boolean`                                               | iOS's large title, which collapses as the content scrolls                                                                                                           |
+| `headerBackTitle`                                  | `string`                                                | the back button's text on the next screen (iOS)                                                                                                                     |
+| `headerTintColor`                                  | `string`                                                | the color of the header's buttons                                                                                                                                   |
+| `headerRight`, `headerLeft`                        | `HeaderItem[]`                                          | buttons in the header, see below                                                                                                                                    |
+| `presentation`                                     | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                                                                                                                     |
+| `gestureEnabled`                                   | `boolean`                                               | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
+| `tabBarLabel`                                      | `string`                                                | the tab's label, when it differs from `title`                                                                                                                       |
+| `tabBarIcon`                                       | an icon, see below                                      | the tab's icon                                                                                                                                                      |
+| `tabBarBadge`                                      | `string \| number`                                      | a badge on the tab                                                                                                                                                  |
+| `tabBarActiveTintColor`, `tabBarInactiveTintColor` | `string`                                                | the tab bar's colors: set them in `<Tabs :screen-options>`                                                                                                          |
+| `tabBarBackgroundColor`                            | `string`                                                | the tab bar's background (Android and iOS 18; iOS 26 keeps its glass bar)                                                                                           |
+| `lazy`                                             | `boolean`                                               | in `<Tabs>`: builds the tab only when it's first opened                                                                                                             |
 
 An icon, in `tabBarIcon` or a header button's `icon`, is one of:
 

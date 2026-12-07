@@ -90,6 +90,7 @@ Import navigation from `@nativue/core/router`:
 - `useLocalSearchParams<{ id: string }>()` reads params and the query string.
 - `<Stack.Screen :options="{ title: 'Item' }" />` inside a screen sets its header; in a layout,
   `<Stack.Screen name="modal" :options="{ presentation: 'modal' }" />` sets a route's options.
+  `gestureEnabled: false` turns off iOS's swipe back from a screen (mid-checkout, say).
 
 ## APIs
 

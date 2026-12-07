@@ -63,6 +63,11 @@ export interface ScreenOptions {
   headerRight?: HeaderItem[]
   headerLeft?: HeaderItem[]
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
+  /**
+   * iOS: swiping back from this screen (from the edge, and from the content on iOS 26+), and swiping its
+   * modal down; true by default. Android's system back always goes back.
+   */
+  gestureEnabled?: boolean
   // <Tabs> only
   tabBarLabel?: string
   tabBarIcon?: NavigationIcon
@@ -583,6 +588,7 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
     stackPresentation:
       !options.presentation || options.presentation === 'card' ? 'push' : options.presentation,
     headerBackTitle: options.headerBackTitle,
+    gestureEnabled: options.gestureEnabled ?? true,
     headerTintColor: optionalColor(options.headerTintColor),
     headerRightItems: headerItems(options.headerRight),
     headerLeftItems: headerItems(options.headerLeft),
