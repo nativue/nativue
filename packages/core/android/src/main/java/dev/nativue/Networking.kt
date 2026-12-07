@@ -11,15 +11,26 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
-import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import okhttp3.Call
+import okhttp3.Headers
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.BufferedSink
 
 /**
- * HTTP requests for XMLHttpRequest and fetch, each on its own thread with HttpURLConnection.
+ * HTTP requests for XMLHttpRequest and fetch, each on its own thread with OkHttp: any method, HTTP/2,
+ * pooled connections.
  * Their progress comes back as events (see NetworkEventPayloads in types.ts), which the Bridge hands to
  * JS's __networkEvent. Mirrors ios/Networking.swift.
  */
@@ -36,7 +47,7 @@ class Networking(
         val withCredentials = query["withCredentials"] != false
 
         @Volatile var aborted = false
-        @Volatile var connection: HttpURLConnection? = null
+        @Volatile var call: Call? = null
 
         /** The body so far; after streamResponse, each chunk goes to JS instead. Guarded by the request. */
         val bytes = ByteArrayOutputStream()
@@ -55,6 +66,22 @@ class Networking(
 
     /** The system's, shared with WebViews and kept on disk. Null on a device without a WebView. */
     private val cookies by lazy { runCatching { CookieManager.getInstance() }.getOrNull() }
+
+    // One client, so connections are pooled. No timeouts unless the request sets one, as HttpURLConnection had.
+    // Redirects and cookies are this class's (perform): OkHttp's own would turn a DELETE into a GET on a 302
+    // and drop SameSite from cookies.
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(0, TimeUnit.MILLISECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .writeTimeout(0, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    /** The system's user agent ("Dalvik/2.1.0 (Linux; ...)"), which HttpURLConnection sent, not okhttp's. */
+    private val userAgent = System.getProperty("http.agent").orEmpty()
 
     fun send(requestId: Int, query: Map<*, *>, owner: JavaScriptRuntime?) {
         val request = Request(requestId, owner, query)
@@ -96,7 +123,7 @@ class Networking(
 
     private fun cancel(request: Request) {
         request.aborted = true
-        request.connection?.disconnect()
+        request.call?.cancel()
     }
 
     private fun emit(request: Request, eventName: String, payload: Map<String, Any?>) {
@@ -114,30 +141,39 @@ class Networking(
     }
 
     /**
-     * Follows redirects itself, like a browser: so each hop's cookies are kept and sent, and http to https
-     * redirects (which HttpURLConnection won't follow) work.
+     * Follows redirects itself, like a browser: each hop's cookies are kept and sent, Authorization goes only
+     * to the first origin, and only a 303, or a 301/302 after a POST, becomes a GET without the body.
      */
     private fun perform(request: Request, query: Map<*, *>, body: Body?) {
-        val firstUrl = URL(query["url"] as String)
+        val client = client(query)
+        val firstUrl = (query["url"] as String).toHttpUrl()
         var url = firstUrl
         var method = query["method"] as? String ?: "GET"
         var sentBody = body
 
+        if (!HTTP_TOKEN.matches(method)) throw IOException("invalid method: $method")
         repeat(MAX_REDIRECTS + 1) {
-            val headers = (query["headers"] as? Map<*, *>).orEmpty()
-                .filterKeys { url.sameOrigin(firstUrl) || !it.toString().equals("Authorization", ignoreCase = true) }
-            val connection = connect(request, url, method, headers, (query["timeout"] as? Number)?.toInt() ?: 0)
-            if (sentBody != null) upload(request, connection, sentBody)
+            val headers = headers(request, query["headers"] as? Map<*, *>, url, url.sameOrigin(firstUrl), sentBody)
+            val call = client.newCall(
+                okhttp3.Request.Builder()
+                    .url(url)
+                    .headers(headers)
+                    .method(method, requestBody(request, method, sentBody))
+                    .build(),
+            )
 
-            val status = connection.responseCode
-            if (request.withCredentials) storeCookies(connection)
-            val location = connection.getHeaderField("Location")
-            if (status !in REDIRECT_STATUSES || location == null) return respond(request, connection, status)
+            request.call = call
+            if (request.aborted) throw IOException("aborted")
 
-            connection.disconnect()
-            url = URL(url, location)
-            // As browsers do: 303, and 301/302 after a POST, become a GET without the body.
-            if (status == 303 || (status != 307 && status != 308 && method == "POST")) {
+            val response = call.execute()
+            val nextUrl = response.header("Location")?.let(url::resolve)
+
+            if (request.withCredentials) storeCookies(response)
+            if (response.code !in REDIRECT_STATUSES || nextUrl == null) return response.use { respond(request, it) }
+
+            response.close()
+            url = nextUrl
+            if (response.code == 303 || (response.code != 307 && response.code != 308 && method == "POST")) {
                 method = "GET"
                 sentBody = null
             }
@@ -145,47 +181,70 @@ class Networking(
         throw IOException("too many redirects")
     }
 
-    private fun connect(request: Request, url: URL, method: String, headers: Map<*, *>, timeout: Int): HttpURLConnection {
-        val connection = url.openConnection() as HttpURLConnection
-        request.connection = connection
-        if (request.aborted) throw IOException("aborted")
+    /** The shared client, with the request's own timeout. */
+    private fun client(query: Map<*, *>): OkHttpClient {
+        val timeout = (query["timeout"] as? Number)?.toLong() ?: 0
+        if (timeout == 0L) return client
 
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = method
-        connection.connectTimeout = timeout
-        connection.readTimeout = timeout
-        headers.forEach { (name, value) -> connection.setRequestProperty(name.toString(), value.toString()) }
-        if (request.withCredentials) sendCookies(connection)
-
-        return connection
+        return client.newBuilder()
+            .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+            .readTimeout(timeout, TimeUnit.MILLISECONDS)
+            .writeTimeout(timeout, TimeUnit.MILLISECONDS)
+            .build()
     }
 
-    private fun URL.sameOrigin(other: URL) = protocol == other.protocol && host == other.host && port == other.port
+    /**
+     * As HttpURLConnection sent them: values outside ASCII taken, line breaks refused (they would add headers
+     * of their own), the system's user agent, the system's cookies, and a form's type for a body without one.
+     */
+    private fun headers(request: Request, headers: Map<*, *>?, url: HttpUrl, isFirstOrigin: Boolean, body: Body?): Headers {
+        val builder = Headers.Builder()
 
-    private fun respond(request: Request, connection: HttpURLConnection, status: Int) {
-        val headers = connection.headerFields.filterKeys { it != null }.mapValues { it.value.joinToString(", ") }
-        emit(request, "response", mapOf("status" to status, "headers" to headers, "url" to connection.url.toString()))
+        for ((name, value) in headers.orEmpty()) {
+            val text = value.toString()
 
-        val stream = (if (status >= 400) connection.errorStream else connection.inputStream) ?: ByteArray(0).inputStream()
-        download(request, CountingInputStream(stream), connection.contentLengthLong, connection.contentType)
-        emit(request, "complete", mapOf("error" to null, "timedOut" to false))
+            if (text.any { it == '\r' || it == '\n' || it == '\u0000' }) throw IOException("invalid value for header $name")
+            if (!isFirstOrigin && name.toString().equals("Authorization", ignoreCase = true)) continue
+            builder.addUnsafeNonAscii(name.toString(), text)
+        }
+        if (builder["User-Agent"] == null && userAgent.isNotEmpty()) builder.add("User-Agent", userAgent)
+        if (body != null && body.contentType == null && builder["Content-Type"] == null) {
+            builder.add("Content-Type", "application/x-www-form-urlencoded")
+        }
+        if (request.withCredentials) cookies?.getCookie(url.toString())?.let { builder.set("Cookie", it) }
+
+        return builder.build()
     }
 
-    private fun sendCookies(connection: HttpURLConnection) {
-        val cookie = cookies?.getCookie(connection.url.toString()) ?: return
+    private fun HttpUrl.sameOrigin(other: HttpUrl) = scheme == other.scheme && host == other.host && port == other.port
 
-        connection.setRequestProperty("Cookie", cookie)
-    }
-
-    private fun storeCookies(connection: HttpURLConnection) {
+    // The raw headers, so the system keeps every attribute (SameSite, Partitioned) and any value.
+    private fun storeCookies(response: Response) {
         val cookies = cookies ?: return
-        val url = connection.url.toString()
+        val url = response.request.url.toString()
 
-        connection.headerFields
-            .filterKeys { it.equals("Set-Cookie", ignoreCase = true) }
-            .values.flatten()
-            .forEach { cookies.setCookie(url, it) }
+        response.headers("Set-Cookie").forEach { cookies.setCookie(url, it) }
         cookies.flush()
+    }
+
+    /**
+     * OkHttp wants a body for POST, PUT and PATCH (an empty one when there's none, as HttpURLConnection
+     * sent) and none for GET and HEAD (a browser leaves it out too).
+     */
+    private fun requestBody(request: Request, method: String, body: Body?): RequestBody? = when {
+        method in METHODS_WITHOUT_BODY -> null
+        body != null -> UploadBody(request, body)
+        method in METHODS_WITH_BODY -> ByteArray(0).toRequestBody()
+        else -> null
+    }
+
+    private fun respond(request: Request, response: Response) {
+        val headers = response.headers.names().associateWith { response.headers.values(it).joinToString(", ") }
+        emit(request, "response", mapOf("status" to response.code, "headers" to headers, "url" to response.request.url.toString()))
+
+        val body = response.body ?: return emit(request, "complete", mapOf("error" to null, "timedOut" to false))
+        download(request, CountingInputStream(body.byteStream()), body.contentLength(), response.header("Content-Type"))
+        emit(request, "complete", mapOf("error" to null, "timedOut" to false))
     }
 
     /** What to send, or null for none. */
@@ -204,20 +263,28 @@ class Networking(
 
     private fun bytesBody(bytes: ByteArray) = Body(bytes.size.toLong()) { bytes.inputStream() }
 
-    /** In chunks, so `xhr.upload.onprogress` can follow and a large file never sits in memory. */
-    private fun upload(request: Request, connection: HttpURLConnection, body: Body) {
-        connection.doOutput = true
-        body.contentType?.let { connection.setRequestProperty("Content-Type", it) }
-        if (body.length >= 0) connection.setFixedLengthStreamingMode(body.length) else connection.setChunkedStreamingMode(CHUNK_SIZE)
+    /**
+     * Read as it's sent, in chunks, so `xhr.upload.onprogress` can follow and a large file never sits in
+     * memory. Without a type of its own (multipart's), the request's Content-Type header stays.
+     */
+    private inner class UploadBody(private val request: Request, private val body: Body) : RequestBody() {
+        override fun contentType(): MediaType? = body.contentType?.toMediaTypeOrNull()
 
-        var loaded = 0L
-        body.open().use { input ->
-            connection.outputStream.use { output ->
+        override fun contentLength(): Long = body.length
+
+        // Never sent again on its own (OkHttp retries after a 408 or a dropped connection): an order isn't
+        // placed twice, and upload progress doesn't start over.
+        override fun isOneShot(): Boolean = true
+
+        override fun writeTo(sink: BufferedSink) {
+            var loaded = 0L
+
+            body.open().use { input ->
                 val buffer = ByteArray(CHUNK_SIZE)
                 while (true) {
                     val length = input.read(buffer)
                     if (length < 0) break
-                    output.write(buffer, 0, length)
+                    sink.write(buffer, 0, length)
                     loaded += length
                     emit(request, "uploadprogress", mapOf("loaded" to loaded, "total" to body.length))
                 }
@@ -344,9 +411,16 @@ class Networking(
         /** 64 KB: progress often enough, without an event per few bytes. */
         private const val CHUNK_SIZE = 64 * 1024
 
+        private val METHODS_WITHOUT_BODY = setOf("GET", "HEAD")
+        private val METHODS_WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
+
         /** Browsers stop at 20 too. */
         private const val MAX_REDIRECTS = 20
 
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+        /** What a method can be (RFC 9110's token): no spaces or line breaks to smuggle a request in. */
+        private val HTTP_TOKEN = Regex("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
     }
 }

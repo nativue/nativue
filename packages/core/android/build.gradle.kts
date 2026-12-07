@@ -71,6 +71,9 @@ dependencies {
     implementation("com.facebook.hermes:hermes-android:260318099.0.8")
     implementation("com.facebook.yoga:yoga:3.2.1")
     implementation("com.facebook.soloader:soloader:0.10.5")
+    // XMLHttpRequest and fetch: any method (HttpURLConnection refuses all but the standard ones), HTTP/2,
+    // pooled connections.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Insets, system bars, fonts and accessibility the same way down to minSdk.
     implementation("androidx.core:core:1.16.0")
     // ComponentActivity: activity-result launchers and new-intent listeners for plugins.
