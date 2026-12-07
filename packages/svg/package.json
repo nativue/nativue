@@ -33,7 +33,7 @@
     "typecheck": "vue-tsc"
   },
   "peerDependencies": {
-    "@nativue/core": ">=0.16.0"
+    "@nativue/core": ">=0.26.0"
   },
   "nativue": {
     "plugin": "./plugin.mjs",
