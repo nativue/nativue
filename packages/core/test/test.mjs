@@ -14,6 +14,8 @@ const animated = { nodes: {}, started: [], stopped: [], styles: {}, events: {} }
 const storage = new Map()
 const fetchRequests = []
 const abortedFetchIds = []
+// Requests to /stream: the test sends their chunks; native keeps them until streamResponse.
+const streamedResponses = new Map()
 const blobsById = new Map()
 const POSTS = [
   { id: 1, title: 'Primeiro post' },
@@ -363,6 +365,8 @@ globalThis.__native = {
   // Answers like the native networking would, on a later turn: the response, its data, the end.
   sendRequest: (requestId, { url, method, headers, body, responseType }) => {
     fetchRequests.push({ url, method, headers, body })
+    if (url.endsWith('/stream')) return startStreamedResponse(requestId, url)
+
     const text = JSON.stringify(POSTS)
     const bytes = Buffer.from(text)
     const data =
@@ -380,6 +384,13 @@ globalThis.__native = {
     })
   },
   abortRequest: (requestId) => abortedFetchIds.push(requestId),
+  streamResponse: (requestId) => {
+    const response = streamedResponses.get(requestId)
+    if (!response) return
+
+    response.streaming = true
+    response.kept.splice(0).forEach((bytes) => response.report('chunk', { data: bytes }))
+  },
 
   blobCreate: (parts) => {
     const pieces = parts.map((part) => {
@@ -1240,6 +1251,135 @@ assert.equal(storage.has('dataPageVisits'), false)
 press(buttonTitled('Pause', dataId))
 await settle()
 assert.ok(viewsById[buttonTitled('Resume', dataId)])
+
+function startStreamedResponse(requestId, url) {
+  const report = (eventName, payload) => globalThis.__networkEvent(requestId, eventName, payload)
+  streamedResponses.set(requestId, { report, streaming: false, kept: [] })
+  setTimeout(() =>
+    report('response', { status: 200, headers: { 'Content-Type': 'text/event-stream' }, url }),
+  )
+}
+
+const lastStreamedResponse = () => [...streamedResponses.values()].at(-1)
+
+function sendChunk(bytes) {
+  const response = lastStreamedResponse()
+
+  if (response.streaming) response.report('chunk', { data: new Uint8Array(bytes) })
+  else response.kept.push(new Uint8Array(bytes))
+}
+
+function endStream() {
+  const response = lastStreamedResponse()
+
+  if (!response.streaming) {
+    const bytes = Buffer.concat(response.kept.splice(0))
+    response.report('data', {
+      data: { blobId: storeBlob(bytes), offset: 0, size: bytes.length, type: '' },
+    })
+  }
+  response.report('complete', { error: null, timedOut: false })
+}
+
+// fetch resolves with the headers; response.body streams the bytes as they arrive, those native already
+// has first. A character split across chunks decodes whole with { stream: true }.
+const streamed = await fetch('https://example.com/stream')
+assert.equal(streamed.headers.get('content-type'), 'text/event-stream')
+const streamedBody = streamed.body
+assert.equal(streamed.bodyUsed, false) // getting the body doesn't use it
+sendChunk(Buffer.from('data: hel'))
+const streamedReader = streamedBody.getReader()
+const decoder = new TextDecoder()
+const firstRead = await streamedReader.read()
+assert.equal(decoder.decode(firstRead.value, { stream: true }), 'data: hel')
+assert.equal(streamed.bodyUsed, true)
+const emoji = Buffer.from('lo 😀')
+const nextRead = streamedReader.read()
+sendChunk(emoji.subarray(0, 5))
+assert.equal(decoder.decode((await nextRead).value, { stream: true }), 'lo ')
+sendChunk(emoji.subarray(5))
+assert.equal(decoder.decode((await streamedReader.read()).value, { stream: true }), '😀')
+const lastRead = streamedReader.read()
+endStream()
+assert.equal((await lastRead).done, true)
+await assert.rejects(streamed.text(), TypeError) // the body was used
+
+// text() without streaming: native keeps the whole body, as for any response.
+const whole = await fetch('https://example.com/stream')
+sendChunk(Buffer.from('a'))
+sendChunk(Buffer.from('b'))
+const wholeText = whole.text()
+endStream()
+assert.equal(await wholeText, 'ab')
+
+// clone(): both read the same bytes.
+const original = await fetch('https://example.com/stream')
+const copy = original.clone()
+sendChunk(Buffer.from('same'))
+const bothTexts = Promise.all([original.text(), copy.text()])
+await settle()
+endStream()
+assert.deepEqual(await bothTexts, ['same', 'same'])
+
+// Aborting mid-stream errors the read and cancels the request natively; so does reader.cancel().
+const streamController = new AbortController()
+const abortedStream = await fetch('https://example.com/stream', { signal: streamController.signal })
+const abortedReader = abortedStream.body.getReader()
+const pendingRead = abortedReader.read()
+await settle()
+const abortsBefore = abortedFetchIds.length
+streamController.abort()
+await assert.rejects(pendingRead, { name: 'AbortError' })
+assert.equal(abortedFetchIds.length, abortsBefore + 1)
+sendChunk(Buffer.from('late')) // dropped: the stream is done
+
+const canceled = await fetch('https://example.com/stream')
+const canceledReader = canceled.body.getReader()
+const canceledRead = canceledReader.read()
+await settle()
+await canceledReader.cancel()
+assert.equal((await canceledRead).done, true)
+assert.equal(abortedFetchIds.length, abortsBefore + 2)
+
+// A body is read once: after text(), `body` errors and text() still gets every byte.
+const readOnce = await fetch('https://example.com/stream')
+sendChunk(Buffer.from('once'))
+const readOnceText = readOnce.text()
+await assert.rejects(readOnce.body.getReader().read(), TypeError)
+endStream()
+assert.equal(await readOnceText, 'once')
+
+// text() after taking `body` (unread) reads it through the stream.
+const takenBody = await fetch('https://example.com/stream')
+assert.ok(takenBody.body)
+sendChunk(Buffer.from('taken'))
+const takenText = takenBody.text()
+await settle()
+endStream()
+assert.equal(await takenText, 'taken')
+
+// A `body` taken before clone() is left locked; both clones still read every byte.
+const beforeClone = await fetch('https://example.com/stream')
+const oldBody = beforeClone.body
+const clonedCopy = beforeClone.clone()
+await assert.rejects(oldBody.getReader().read(), TypeError)
+sendChunk(Buffer.from('both'))
+const clonedTexts = Promise.all([beforeClone.text(), clonedCopy.text()])
+await settle()
+endStream()
+assert.deepEqual(await clonedTexts, ['both', 'both'])
+
+// Once the request ends, its signal no longer aborts it natively.
+const settledController = new AbortController()
+const settledResponse = await fetch('https://example.com/stream', {
+  signal: settledController.signal,
+})
+const settledText = settledResponse.text()
+endStream()
+await settledText
+const abortsBeforeLateAbort = abortedFetchIds.length
+settledController.abort()
+assert.equal(abortedFetchIds.length, abortsBeforeLateAbort)
 
 // ---------- Deep links and not found ----------
 

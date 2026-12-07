@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 /**
- * HTTP requests for XMLHttpRequest (and fetch, built on it), each on its own thread with HttpURLConnection.
+ * HTTP requests for XMLHttpRequest and fetch, each on its own thread with HttpURLConnection.
  * Their progress comes back as events (see NetworkEventPayloads in types.ts), which the Bridge hands to
  * JS's __networkEvent. Mirrors ios/Networking.swift.
  */
@@ -37,6 +37,10 @@ class Networking(
 
         @Volatile var aborted = false
         @Volatile var connection: HttpURLConnection? = null
+
+        /** The body so far; after streamResponse, each chunk goes to JS instead. Guarded by the request. */
+        val bytes = ByteArrayOutputStream()
+        var streamsBytes = false
     }
 
     /** What a request sends, read as it uploads; a length of -1 when unknown. */
@@ -68,6 +72,20 @@ class Networking(
     /** JS has already settled the request: nothing more is reported for it. */
     fun abort(requestId: Int) {
         requestsById.remove(requestId)?.let(::cancel)
+    }
+
+    /**
+     * fetch's `response.body`: the bytes in so far, then each chunk as it arrives. Nothing to do once the
+     * request has ended: its `data` is on its way.
+     */
+    fun streamResponse(requestId: Int) {
+        val request = requestsById[requestId] ?: return
+
+        synchronized(request) {
+            request.streamsBytes = true
+            if (request.bytes.size() > 0) emit(request, "chunk", mapOf("data" to request.bytes.toByteArray()))
+            request.bytes.reset()
+        }
     }
 
     /** On reload: the requests' JS is gone. */
@@ -223,18 +241,24 @@ class Networking(
             return
         }
 
-        val bytes = ByteArrayOutputStream()
         stream.use {
             val buffer = ByteArray(CHUNK_SIZE)
             while (true) {
                 val length = it.read(buffer)
                 if (length < 0) break
-                bytes.write(buffer, 0, length)
+                synchronized(request) {
+                    if (request.streamsBytes) emit(request, "chunk", mapOf("data" to buffer.copyOf(length)))
+                    else request.bytes.write(buffer, 0, length)
+                }
                 if (request.incrementalUpdates) emit(request, "progress", progress())
             }
         }
 
-        emit(request, "data", mapOf("data" to responseData(request, bytes.toByteArray(), contentType)))
+        // Emptied once sent, so a streamResponse arriving after it sends nothing twice.
+        synchronized(request) {
+            if (!request.streamsBytes) emit(request, "data", mapOf("data" to responseData(request, request.bytes.toByteArray(), contentType)))
+            request.bytes.reset()
+        }
     }
 
     /** Text, the bytes, or for 'blob' the bytes kept in the BlobStore, described as a NativeBlob. */

@@ -1,6 +1,6 @@
 import Foundation
 
-/// HTTP requests for XMLHttpRequest (and fetch, built on it). URLSession runs them; their progress comes
+/// HTTP requests for XMLHttpRequest and fetch. URLSession runs them; their progress comes
 /// back as events (see NetworkEventPayloads in types.ts), which the Bridge hands to JS's __networkEvent.
 /// Everything, delegate callbacks included, runs on one serial queue.
 final class Networking: NSObject, URLSessionDataDelegate {
@@ -19,6 +19,8 @@ final class Networking: NSObject, URLSessionDataDelegate {
         let responseType: String
         let incrementalUpdates: Bool
         var mimeType: String?
+        /// After streamResponse: each chunk goes to JS as it arrives, none is kept.
+        var streamsBytes = false
         var data = Data()
         var loaded: Int64 = 0
         var expectedLength: Int64 = -1
@@ -95,6 +97,18 @@ final class Networking: NSObject, URLSessionDataDelegate {
         }
     }
 
+    /// fetch's `response.body`: the bytes in so far, then each chunk as it arrives. Nothing to do once
+    /// the request has ended: its `data` is on its way.
+    func streamResponse(requestId: Int) {
+        queue.addOperation { [self] in
+            guard let task = tasksByRequestId[requestId], let state = statesByTaskId[task.taskIdentifier] else { return }
+
+            state.streamsBytes = true
+            if !state.data.isEmpty { emit(state, "chunk", ["data": state.data]) }
+            state.data = Data()
+        }
+    }
+
     /// On reload: the requests' JS is gone. Waits, so no response finishing meanwhile stores a blob after
     /// the bridge clears them. This queue never waits on the JS one.
     func abortAll() {
@@ -145,6 +159,8 @@ final class Networking: NSObject, URLSessionDataDelegate {
         guard let state = statesByTaskId[dataTask.taskIdentifier] else { return }
 
         state.loaded += Int64(data.count)
+        if state.streamsBytes { return emit(state, "chunk", ["data": data]) }
+
         let progress: [String: Any] = ["loaded": state.loaded, "total": state.expectedLength]
 
         if state.streamsText {
@@ -167,7 +183,7 @@ final class Networking: NSObject, URLSessionDataDelegate {
             return emit(state, "complete", ["error": error.localizedDescription, "timedOut": timedOut])
         }
 
-        if !state.streamsText { emit(state, "data", ["data": responseData(of: state)]) }
+        if !state.streamsText && !state.streamsBytes { emit(state, "data", ["data": responseData(of: state)]) }
         emit(state, "complete", ["error": NSNull(), "timedOut": false])
     }
 

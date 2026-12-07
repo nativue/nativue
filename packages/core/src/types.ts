@@ -189,6 +189,11 @@ export interface NativeModule {
   /** Starts an HTTP request; its progress comes back through __networkEvent. */
   sendRequest(requestId: number, request: NativeRequest): void
   abortRequest(requestId: number): void
+  /**
+   * From now on, the response's bytes come as `chunk` events, starting with those already in; a request
+   * that has already ended still sends its `data`.
+   */
+  streamResponse(requestId: number): void
 
   /** Joins the parts into new native bytes; null if a part's blob has been released. */
   blobCreate(parts: NativeBlobPart[]): { blobId: string; size: number } | null
@@ -243,6 +248,8 @@ export interface NetworkEventPayloads {
   /** The whole response, once: text, the bytes for 'bytes', a NativeBlob for 'blob'. Not sent after incrementaldata. */
   data: { data: string | Uint8Array | NativeBlob }
   incrementaldata: { text: string; loaded: number; total: number }
+  /** After streamResponse: the bytes that came since the last one. No `data` follows. */
+  chunk: { data: Uint8Array }
   progress: { loaded: number; total: number }
   /** The end: `error` set when it failed. */
   complete: { error: string | null; timedOut: boolean }

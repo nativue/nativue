@@ -1,11 +1,12 @@
 // XMLHttpRequest and FormData, like the browser's: native runs the request, and its progress comes back as
-// events through __networkEvent. fetch and libraries like axios build on it.
+// events through __networkEvent. Libraries like axios build on it; fetch shares its requests (startRequest).
 import { Blob, bytesOf, File } from './blob'
 import { Event, EventTarget, ProgressEvent } from './events'
 import { URLSearchParams } from './url'
 import type {
   NativeBlob,
   NativeFormDataPart,
+  NativeRequest,
   NativeRequestBody,
   NetworkEventPayloads,
 } from './types'
@@ -101,7 +102,7 @@ export type XMLHttpRequestBody =
   | null
   | undefined
 
-function nativeBody(body: XMLHttpRequestBody): NativeRequestBody {
+export function nativeBody(body: XMLHttpRequestBody): NativeRequestBody {
   if (body == null) return null
   if (typeof body === 'string') return { string: body }
   if (body instanceof FormData) return { formData: body.toNativeParts() }
@@ -115,8 +116,32 @@ function nativeBody(body: XMLHttpRequestBody): NativeRequestBody {
   return { string: String(body) }
 }
 
+/** Gets a request's events from native: XMLHttpRequest, and fetch. */
+export interface NetworkListener {
+  handleNetworkEvent<Name extends keyof NetworkEventPayloads>(
+    eventName: Name,
+    payload: NetworkEventPayloads[Name],
+  ): void
+}
+
 let nextRequestId = 1
-const requestsById = new Map<number, XMLHttpRequest>()
+const listenersByRequestId = new Map<number, NetworkListener>()
+
+/** Sends the request natively; its events go to `listener` until it ends or stopRequest. */
+export function startRequest(listener: NetworkListener, request: NativeRequest): number {
+  const requestId = nextRequestId++
+
+  listenersByRequestId.set(requestId, listener)
+  native.sendRequest(requestId, request)
+
+  return requestId
+}
+
+/** Aborts it natively when `abort`; either way, no more of its events arrive. */
+export function forgetRequest(requestId: number, { abort }: { abort: boolean }): void {
+  if (abort) native.abortRequest(requestId)
+  listenersByRequestId.delete(requestId)
+}
 
 /** Where upload progress goes: `xhr.upload.onprogress`. */
 export class XMLHttpRequestUpload extends EventTarget {
@@ -129,7 +154,7 @@ export class XMLHttpRequestUpload extends EventTarget {
   ontimeout: EventHandler<ProgressEvent> = null
 }
 
-export class XMLHttpRequest extends EventTarget {
+export class XMLHttpRequest extends EventTarget implements NetworkListener {
   static readonly UNSENT = UNSENT
   static readonly OPENED = OPENED
   static readonly HEADERS_RECEIVED = HEADERS_RECEIVED
@@ -251,12 +276,8 @@ export class XMLHttpRequest extends EventTarget {
     if (body instanceof URLSearchParams && !('content-type' in this.requestHeaders)) {
       this.requestHeaders['content-type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
     }
-    const requestId = nextRequestId++
-    this.requestId = requestId
-    requestsById.set(requestId, this)
-
     this.dispatchProgress(this, 'loadstart', 0, 0)
-    native.sendRequest(requestId, {
+    this.requestId = startRequest(this, {
       method: this.method,
       url: this.url,
       headers: this.requestHeaders,
@@ -270,10 +291,7 @@ export class XMLHttpRequest extends EventTarget {
 
   abort(): void {
     this.aborted = true
-    if (this.requestId !== null) {
-      native.abortRequest(this.requestId)
-      this.forgetRequest()
-    }
+    if (this.requestId !== null) this.forgetRequest({ abort: true })
 
     const inFlight = this.sent && this.readyState !== DONE
     if (inFlight) {
@@ -296,6 +314,7 @@ export class XMLHttpRequest extends EventTarget {
       incrementaldata: ({ text, loaded, total }) =>
         this.receiveIncrementalData(text, loaded, total),
       progress: ({ loaded, total }) => this.dispatchProgress(this, 'progress', loaded, total),
+      chunk: () => {}, // only fetch streams a response's bytes
       complete: ({ error, timedOut }) => this.complete(error, timedOut),
     }
 
@@ -326,7 +345,7 @@ export class XMLHttpRequest extends EventTarget {
   }
 
   private complete(error: string | null, timedOut: boolean) {
-    this.forgetRequest()
+    this.forgetRequest({ abort: false })
     if (error) {
       this.failed = true
       this.timedOut = timedOut
@@ -404,13 +423,13 @@ export class XMLHttpRequest extends EventTarget {
     this.timedOut = false
   }
 
-  private forgetRequest() {
-    if (this.requestId !== null) requestsById.delete(this.requestId)
+  private forgetRequest({ abort }: { abort: boolean }) {
+    if (this.requestId !== null) forgetRequest(this.requestId, { abort })
     this.requestId = null
     this.sentBody = null
   }
 }
 
 globalThis.__networkEvent = (requestId, eventName, payload) => {
-  requestsById.get(requestId)?.handleNetworkEvent(eventName, payload as never)
+  listenersByRequestId.get(requestId)?.handleNetworkEvent(eventName, payload as never)
 }

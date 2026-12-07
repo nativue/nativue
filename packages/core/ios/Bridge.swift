@@ -847,7 +847,7 @@ final class Bridge {
         }
     }
 
-    /// XMLHttpRequest's native side (Networking); fetch is built on it in JS.
+    /// The native side of XMLHttpRequest and fetch (Networking).
     private func defineNetworking(_ define: Define) {
         define("sendRequest") { [unowned self] arguments in
             let query = arguments[1] as? [String: Any] ?? [:]
@@ -856,6 +856,10 @@ final class Bridge {
 
         define("abortRequest") { [unowned self] arguments in
             networking.abort(requestId: int(arguments[0]))
+        }
+
+        define("streamResponse") { [unowned self] arguments in
+            networking.streamResponse(requestId: int(arguments[0]))
         }
     }
 

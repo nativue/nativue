@@ -47,8 +47,31 @@ if (!response.ok) throw new Error(`HTTP ${response.status}`)
 const post = await response.json()
 ```
 
-`Response`, `Request` and `Headers` are the web's: a response body reads as `text()`, `json()`,
-`blob()` or `arrayBuffer()`. It arrives whole, as a [`Blob`](#blob-and-filereader): no streaming.
+`Response`, `Request` and `Headers` are the web's. `fetch` resolves once the headers are in; the body
+then reads as `text()`, `json()`, `blob()` or `arrayBuffer()`, which wait for all of it, kept natively
+as a [`Blob`](#blob-and-filereader). Or stream it.
+
+### Streaming
+
+`response.body` gives the bytes as they arrive, for a chat with an LLM (Server-Sent Events), NDJSON or
+a long download read in chunks. SDKs that read it with `getReader()` or `for await`, like the Anthropic
+SDK, work as they are; one that uses `pipeThrough()` or `TextDecoderStream` needs a web streams polyfill.
+
+```ts
+const response = await fetch(url, { method: 'POST', headers, body })
+const reader = response.body!.getReader()
+const decoder = new TextDecoder()
+
+for (let result = await reader.read(); !result.done; result = await reader.read()) {
+  // { stream: true } keeps a character split between chunks for the next one.
+  append(decoder.decode(result.value, { stream: true }))
+}
+```
+
+- A body is read once: `body`, or `text()` and the others. `clone()` first to read it twice.
+- `reader.cancel()` and the request's `AbortController` stop the download natively.
+- Only a body that's read through `response.body` comes into JavaScript chunk by chunk: one read with
+  `blob()` or `text()` stays native until then, so a large download doesn't.
 
 ### Uploading files
 
@@ -84,8 +107,7 @@ controller.abort() // a new query came in
 
 ## XMLHttpRequest
 
-The web's `XMLHttpRequest`, which `fetch` is built on, for what `fetch` doesn't do: upload and download
-progress, binary responses, timeouts. Libraries that use it, like axios, work as they do in a browser.
+The web's `XMLHttpRequest`, for what `fetch` doesn't do: upload and download progress, timeouts. Libraries that use it, like axios, work as they do in a browser.
 
 ```ts
 const xhr = new XMLHttpRequest()
