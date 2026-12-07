@@ -115,6 +115,13 @@ export const demoSections: DemoSection[] = [
         tint: colors.teal,
       },
       {
+        href: '/explore/http',
+        title: 'HTTP',
+        subtitle: 'Methods, errors, cookies and uploads against a real server',
+        icon: GlobeIcon,
+        tint: colors.blue,
+      },
+      {
         href: '/explore/system',
         title: 'System',
         subtitle: 'Links, the status bar and the system version',
