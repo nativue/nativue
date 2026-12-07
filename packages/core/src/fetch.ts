@@ -177,7 +177,7 @@ class NativeFetch implements NetworkListener, BodySource {
     request.headers.forEach((value, name) => (headers[name] = value))
     this.sentBody = request._bodyInit
     this.requestId = startRequest(this, {
-      method: request.method,
+      method: request.method.toUpperCase(),
       url: request.url,
       headers,
       body: nativeBody(request._bodyInit as BodyInit),
@@ -206,7 +206,8 @@ class NativeFetch implements NetworkListener, BodySource {
     } else if (eventName === 'complete') {
       const { error } = event as NetworkEventPayloads['complete']
 
-      if (error) this.fail(new TypeError(`Network request failed: ${error}`))
+      // The message whatwg-fetch has always given, which code may check.
+      if (error) this.fail(new TypeError('Network request failed', { cause: error }))
       else this.end()
     }
   }
@@ -467,8 +468,9 @@ class FetchResponse extends BaseResponse {
   }
 }
 
-function abortError(signal: AbortSignal): unknown {
-  return signal.reason ?? namedError('AbortError', 'The operation was aborted.')
+// An AbortError whatever the reason (AbortSignal.timeout's too), as fetch has always rejected.
+function abortError(): Error {
+  return namedError('AbortError', 'Aborted')
 }
 
 function fetch(
@@ -479,9 +481,9 @@ function fetch(
     const request = new Request(input as string, init) as Request & { _bodyInit?: unknown }
     const { signal } = request
 
-    if (signal?.aborted) return reject(abortError(signal))
+    if (signal?.aborted) return reject(abortError())
 
-    const onAbort = () => nativeFetch.abort(abortError(signal))
+    const onAbort = () => nativeFetch.abort(abortError())
     const nativeFetch = new NativeFetch(request, {
       onResponse: resolve,
       onNetworkError: reject,

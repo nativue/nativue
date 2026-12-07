@@ -366,6 +366,11 @@ globalThis.__native = {
   sendRequest: (requestId, { url, method, headers, body, responseType }) => {
     fetchRequests.push({ url, method, headers, body })
     if (url.endsWith('/stream')) return startStreamedResponse(requestId, url)
+    if (url.endsWith('/offline')) {
+      return setTimeout(() =>
+        globalThis.__networkEvent(requestId, 'complete', { error: 'offline', timedOut: false }),
+      )
+    }
 
     const text = JSON.stringify(POSTS)
     const bytes = Buffer.from(text)
@@ -1380,6 +1385,20 @@ await settledText
 const abortsBeforeLateAbort = abortedFetchIds.length
 settledController.abort()
 assert.equal(abortedFetchIds.length, abortsBeforeLateAbort)
+
+// As before streaming: every method goes uppercase, a network failure is 'Network request failed', and
+// an abort is an AbortError whatever the signal's reason.
+for (const method of ['get', 'post', 'put', 'patch', 'delete', 'purge']) {
+  await fetch('https://example.com/items', { method, body: method === 'get' ? undefined : '{}' })
+  assert.equal(fetchRequests.at(-1).method, method.toUpperCase())
+}
+await assert.rejects(fetch('https://example.com/offline'), {
+  name: 'TypeError',
+  message: 'Network request failed',
+})
+await assert.rejects(fetch('https://example.com/stream', { signal: AbortSignal.timeout(0) }), {
+  name: 'AbortError',
+})
 
 // ---------- Deep links and not found ----------
 
