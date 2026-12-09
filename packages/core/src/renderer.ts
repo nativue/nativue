@@ -8,6 +8,7 @@ import {
   camelize,
   createRenderer,
   ErrorCodes,
+  queuePostFlushCb,
   type Component,
   type ComponentInternalInstance,
   type ComponentPublicInstance,
@@ -77,6 +78,8 @@ interface Node {
   typedText?: string
   /** How many changes the native field had sent when JS got its text: a value set goes with it. */
   seenEventCount?: number
+  /** clear() was called and nothing has rendered since: a value set now goes after it, like it. */
+  isBeingCleared?: boolean
   /** A drawn view's style from its own props (<svg width height>): under its class and style. */
   baseStyle?: Style
   /** <Button title>, for the dev tools to find it by what it says. */
@@ -643,7 +646,15 @@ function receiveTypedText(nodeId: number, payload: unknown): unknown {
 
 // What native gets for a <TextInput>'s value: the text and how many of its changes JS had seen.
 function textInputValue(element: Node, value: unknown) {
+  if (element.isBeingCleared) return alwaysAppliedValue(String(value ?? ''))
+
   return { text: String(value ?? ''), eventCount: element.seenEventCount ?? 0 }
+}
+
+// Applied whatever was typed meanwhile, and reported as typing after any keystroke on its way, so the
+// handlers and v-model get it last.
+function alwaysAppliedValue(text: string) {
+  return { text, eventCount: ALWAYS_APPLIED_EVENT_COUNT, reports: true }
 }
 
 // v-model's modifiers, as on the web: .lazy updates when editing ends rather than on every keystroke;
@@ -718,15 +729,17 @@ function textInputMethods(element: Node): TextInputMethods {
   return {
     focus: () => native.setInputFocused(id, true),
     blur: () => native.setInputFocused(id, false),
-    // Native reports it as typing, after any keystroke on its way: v-model and @change-text get '' last.
-    // A .lazy model, updated only when editing ends, is emptied now.
+    // The model is emptied now, so it's empty when read right after, sent or unmounted; native's report
+    // empties it again after any keystroke on its way, and gives @change-text ''. A value set in the
+    // same tick, after clear(), goes the same way, so it comes after the ''.
     clear: () => {
-      native.setProp(id, 'value', {
-        text: '',
-        eventCount: ALWAYS_APPLIED_EVENT_COUNT,
-        reports: true,
-      })
-      if (element.modelModifiers?.lazy) eventHandlersByNodeId[id]?.['update:modelvalue']?.('')
+      native.setProp(id, 'value', alwaysAppliedValue(''))
+      element.typedText = ''
+      element.isBeingCleared = true
+      queuePostFlushCb(() => (element.isBeingCleared = false)) // after the next render
+      eventHandlersByNodeId[id]?.['update:modelvalue']?.(
+        modelValue(element.modelModifiers ?? {}, ''),
+      )
     },
   }
 }
@@ -746,7 +759,9 @@ export const vModelText: Directive<Node> = {
   },
 
   beforeUpdate(element, { value, oldValue, modifiers }) {
-    if (value === oldValue || showsModelValue(element, value, modifiers)) return
+    // Right after clear(), the field is empty whatever the model held: the model's value goes again.
+    const isUnchanged = value === oldValue || showsModelValue(element, value, modifiers)
+    if (isUnchanged && !element.isBeingCleared) return
 
     native.setProp(element.id, 'value', nativeModelValue(element, value))
     // The field shows the model's value now, not what was typed: setting that text again must reach it.

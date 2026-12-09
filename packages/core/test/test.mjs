@@ -708,19 +708,48 @@ await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
 assert.equal(viewsById[nameInputId].props.value.text, '') // the field keeps what was typed
 
-// clear() through the ref: native empties it whatever was typed meanwhile, and reports it as typing,
-// after a keystroke already on its way, so the model ends empty.
+// clear() through the ref: the model is empty right away. Native empties the field whatever was typed
+// meanwhile, and reports it as typing, after a keystroke already on its way, so the model ends empty.
+const alwaysApplied = (text) => ({ text, eventCount: 2 ** 31 - 1, reports: true })
 press(buttonTitled('Clear the name', componentsId))
 await settle()
-assert.deepEqual(viewsById[nameInputId].props.value, {
-  text: '',
-  eventCount: 2 ** 31 - 1,
-  reports: true,
-})
+assert.deepEqual(viewsById[nameInputId].props.value, alwaysApplied(''))
+assert.ok(renderedTexts(componentsId).includes('Hello, stranger 👋'))
 globalThis.__dispatch(nameInputId, 'changetext', { text: 'Anax', eventCount: 2 }) // late keystroke
 globalThis.__dispatch(nameInputId, 'changetext', { text: '', eventCount: 3 }) // native's report
 await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, stranger 👋'))
+
+// A v-model.lazy sent with the return key, then cleared: the submit and the blur after it don't bring
+// the sent text back into the model.
+const messageInputId = renderedViewIds(componentsId).filter(
+  (id) => viewsById[id].type === 'TextInput',
+)[3]
+globalThis.__dispatch(messageInputId, 'changetext', { text: 'hello', eventCount: 1 })
+globalThis.__dispatch(messageInputId, 'submitediting', 'hello')
+globalThis.__dispatch(messageInputId, 'blur')
+await settle()
+assert.ok(renderedTexts(componentsId).includes('Sent: hello'))
+assert.ok(renderedTexts(componentsId).includes('Draft: empty'))
+assert.deepEqual(viewsById[messageInputId].props.value, alwaysApplied(''))
+globalThis.__dispatch(messageInputId, 'changetext', { text: '', eventCount: 2 }) // clear()'s report
+await settle()
+
+// A value set in the same tick as clear() goes after it, the same way, so the field and the model end
+// with it. The field is empty already: native reports only the reply.
+press(buttonTitled('Reply', componentsId))
+await settle()
+assert.deepEqual(viewsById[messageInputId].props.value, alwaysApplied('Re: '))
+globalThis.__dispatch(messageInputId, 'changetext', { text: 'Re: ', eventCount: 3 })
+globalThis.__dispatch(messageInputId, 'blur')
+await settle()
+assert.ok(renderedTexts(componentsId).includes('Draft: Re:'))
+
+// Once rendered, values go with the count again.
+globalThis.__dispatch(messageInputId, 'changetext', { text: 'Re: ok', eventCount: 4 })
+globalThis.__dispatch(messageInputId, 'blur')
+await settle()
+assert.ok(renderedTexts(componentsId).includes('Draft: Re: ok'))
 
 // return-key-type="next": submitting the email focuses the password, through its template ref.
 const [, emailInputId, passwordInputId] = renderedViewIds(componentsId).filter(
