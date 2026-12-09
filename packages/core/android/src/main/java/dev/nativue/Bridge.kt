@@ -1024,6 +1024,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             "value" -> {
                 (view as? TextInputView)?.let { textInput ->
                     val update = value as? Map<*, *>
+
                     textInput.setTextFromJavaScript(update?.get("text") as? String ?: "", (update?.get("eventCount") as? Number)?.toInt() ?: 0)
                 }
                 (view as? ToggleSwitch)?.setCheckedFromJavaScript(isTruthyAttribute(value))

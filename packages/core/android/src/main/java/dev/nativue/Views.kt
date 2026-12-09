@@ -1100,12 +1100,15 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
     fun setTextFromJavaScript(newText: String, seenEventCount: Int) {
         if (seenEventCount < eventCount || newText == text.toString()) return
 
+        // Only then is the keyboard restarted: a value set on every keystroke (a phone mask) doesn't reset it.
+        val wasComposing = BaseInputConnection.getComposingSpanStart(editableText) != -1
+
         isSettingTextFromJavaScript = true
         BaseInputConnection.removeComposingSpans(editableText)
         setText(newText)
         setSelection(newText.length)
         isSettingTextFromJavaScript = false
-        if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+        if (wasComposing && hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
     }
 
     companion object {

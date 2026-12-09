@@ -631,12 +631,12 @@ globalThis.__layoutsChanged = (layouts) => {
 // A field's change comes as { text, eventCount }: handlers get the text, and the count goes back with the
 // next value JS sets, so native tells a late echo of older text from a value set on purpose.
 function receiveTypedText(nodeId: number, payload: unknown): unknown {
-  if (typeof payload !== 'object' || payload === null) return payload
+  const textInput = textInputsById.get(nodeId)
+  if (!textInput || typeof payload !== 'object' || payload === null) return payload
 
   const { text, eventCount } = payload as { text: string; eventCount: number }
-  const textInput = textInputsById.get(nodeId)
 
-  if (textInput) textInput.seenEventCount = eventCount
+  textInput.seenEventCount = eventCount
 
   return text
 }
@@ -734,6 +734,8 @@ export const vModelText: Directive<Node> = {
     if (value === oldValue || showsModelValue(element, value, modifiers)) return
 
     native.setProp(element.id, 'value', nativeModelValue(element, value))
+    // The field shows the model's value now, not what was typed: setting that text again must reach it.
+    element.typedText = undefined
   },
 }
 
@@ -745,7 +747,9 @@ function showsModelValue(element: Node, value: unknown, modifiers: ModelModifier
 
 // A <TextInput> shows text, so a v-model.number's number goes as text; a <Switch> takes its boolean.
 function nativeModelValue(element: Node, value: unknown): unknown {
-  return element.type === 'TextInput' ? textInputValue(element, value) : value
+  if (element.type === 'TextInput') return textInputValue(element, value)
+
+  return typeof value === 'number' ? String(value) : (value ?? '')
 }
 
 const rootNode: Node = { id: 0, type: 'root', parent: null, children: [], text: '' }

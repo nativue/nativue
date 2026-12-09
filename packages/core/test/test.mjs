@@ -865,8 +865,8 @@ const firstRowText = () => {
 
 // Typed, emptied, typed again, then cleared on add: the empty value goes with the count of changes JS
 // saw, so native applies it though the field was empty before in the same editing session.
-for (const [eventCount, text] of ['draft', '', 'Buy milk'].entries()) {
-  globalThis.__dispatch(listInputId, 'changetext', { text, eventCount: eventCount + 1 })
+for (const [index, text] of ['draft', '', 'Buy milk'].entries()) {
+  globalThis.__dispatch(listInputId, 'changetext', { text, eventCount: index + 1 })
   await settle()
 }
 // The add button holds only a plus icon.
@@ -883,10 +883,12 @@ assert.deepEqual(viewsById[listInputId].props.value, { text: '', eventCount: 3 }
 assert.equal(firstRowText(), 'Buy milk')
 
 // Return key (submitEditing) adds too.
-globalThis.__dispatch(listInputId, 'changetext', 'Pay bills')
+globalThis.__dispatch(listInputId, 'changetext', { text: 'Pay bills', eventCount: 4 })
+await settle()
 globalThis.__dispatch(listInputId, 'submitediting', 'Pay bills')
 await settle()
 assert.equal(firstRowText(), 'Pay bills')
+assert.deepEqual(viewsById[listInputId].props.value, { text: '', eventCount: 4 })
 assert.ok(listTexts().includes('1,001 ITEMS · 1 DONE'))
 
 // ---------- Item screen: params, LayoutAnimation, Link, native pop, back ----------
@@ -2017,7 +2019,10 @@ await settle()
 assert.ok(renderedTexts(sqliteId).includes('Nothing yet: add one above.'))
 assert.ok(sqliteQueries.some(([sql]) => sql.startsWith('CREATE TABLE IF NOT EXISTS todos')))
 
-globalThis.__dispatch(descendantOfType(sqliteId, 'TextInput'), 'changetext', 'Buy milk')
+globalThis.__dispatch(descendantOfType(sqliteId, 'TextInput'), 'changetext', {
+  text: 'Buy milk',
+  eventCount: 1,
+})
 press(pressableContaining('Add', sqliteId))
 await settle()
 assert.deepEqual(
