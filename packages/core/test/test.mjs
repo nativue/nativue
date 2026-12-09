@@ -965,6 +965,19 @@ await settle()
 assert.equal(topExploreScreenId(), navigationId)
 assert.equal(focusCount(), '2') // useFocusEffect
 
+// The header option draws a component instead of the native header, with the title and a way back.
+press(buttonTitled('Push a screen with a custom header', navigationId))
+await settle()
+const customHeaderScreenId = topExploreScreenId()
+
+assert.equal(viewsById[customHeaderScreenId].props.headerShown, false)
+assert.equal(renderedTexts(customHeaderScreenId)[0], 'Screen 1')
+
+press(findViewId((view) => view.props.accessibility?.label === 'Back', customHeaderScreenId))
+await settle()
+assert.equal(topExploreScreenId(), navigationId)
+assert.equal(focusCount(), '3')
+
 // The modal route opens on the root stack, over the tabs.
 press(pressableContaining('Open the modal route', navigationId))
 await settle()
@@ -973,12 +986,12 @@ const modalProps = viewsById[topRootScreenId()].props
 assert.equal(modalProps.stackPresentation, 'modal') // from the root layout
 assert.equal(modalProps.title, 'Modal')
 assert.equal(modalProps.headerTintColor, processColor('#0e9f84')) // root screenOptions
-assert.equal(focusCount(), '2')
+assert.equal(focusCount(), '3')
 
 globalThis.__dispatch(topRootScreenId(), 'headeritempress', { side: 'right', index: 0 }) // Close
 await settle()
 assert.equal(rootScreenIds().length, 1)
-assert.equal(focusCount(), '3')
+assert.equal(focusCount(), '4')
 
 press(pressableContaining('Open the modal route', navigationId))
 await settle()
@@ -1020,6 +1033,27 @@ await settle()
 assert.deepEqual(reselectedTabBarIds, [customTabBarId])
 
 globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
+
+// A <Stack> with a #header slot draws it on each of its screens, in place of the native header.
+globalThis.__openURL('nativue://custom-header')
+await settle()
+const customHeaderModalId = topRootScreenId()
+const customHeaderStackId = descendantOfType(customHeaderModalId, 'ScreenStack')
+const customHeaderScreenIds = () => childScreenIds(customHeaderStackId)
+assert.equal(viewsById[customHeaderScreenIds()[0]].props.headerShown, false)
+assert.equal(renderedTexts(customHeaderScreenIds()[0])[0], 'Shared header')
+assert.ok(renderedTexts(customHeaderScreenIds()[0]).includes('Close')) // nothing to go back to
+
+press(pressableContaining('Push a details screen', customHeaderScreenIds()[0]))
+await settle()
+const detailsId = customHeaderScreenIds().at(-1)
+
+assert.equal(renderedTexts(detailsId)[0], 'Details')
+press(findViewId((view) => view.props.accessibility?.label === 'Back', detailsId))
+await settle()
+assert.equal(customHeaderScreenIds().length, 1)
+
+press(pressableContaining('Close', customHeaderScreenIds()[0]))
 await settle()
 assert.equal(rootScreenIds().length, 1)
 

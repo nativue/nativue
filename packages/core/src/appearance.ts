@@ -86,6 +86,18 @@ export function useSafeAreaInsets(): Readonly<Ref<EdgeInsets>> {
   return inject(SAFE_AREA_INSETS_KEY, readonly(windowInsetsRef))
 }
 
+/** For content under a custom header, which pads the top itself: the enclosing insets without it. */
+export function provideSafeAreaInsetsBelowHeader(isBelowHeader: () => boolean) {
+  const enclosingInsets = useSafeAreaInsets()
+
+  provide(
+    SAFE_AREA_INSETS_KEY,
+    computed(() =>
+      isBelowHeader() ? { ...enclosingInsets.value, top: 0 } : enclosingInsets.value,
+    ),
+  )
+}
+
 /**
  * For a navigator's screen: its content gets the screen's insets, which native reports through the
  * returned function. The enclosing ones, live, until then.

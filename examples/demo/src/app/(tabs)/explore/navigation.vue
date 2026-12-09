@@ -35,6 +35,11 @@ const styles = computed(() =>
         title="Push a screen without a header"
         @press="router.push('/explore/navigation/1?header=off')"
       />
+      <Button
+        title="Push a screen with a custom header"
+        @press="router.push('/explore/navigation/1?header=custom')"
+      />
+      <Button title="Open a stack with a shared header" @press="router.push('/custom-header')" />
     </Section>
 
     <Section title="Modal" footer="A route with presentation: 'modal' in the root layout.">
