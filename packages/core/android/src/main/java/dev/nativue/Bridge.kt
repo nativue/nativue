@@ -813,6 +813,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         "Screen" -> {
             val screen = ScreenView(activity)
             screen.onEvent = { eventName, payload -> dispatchEvent(eventName, id, payload) }
+            screen.onNeedsLayout = rootView::requestLayout
             NativeNode(screen, measuresContent = false).also { node ->
                 node.childContainer = screen.content
                 fillParent(node)
@@ -1026,7 +1027,12 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
 
+            "sheetDetents" -> (view as? ScreenView)?.sheetDetents =
+                (value as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }?.ifEmpty { null } ?: listOf(1f)
+
             "preventsRemove" -> (view as? ScreenView)?.preventsRemove = isTruthyAttribute(value)
+
+            "hasCustomHeader" -> (view as? ScreenView)?.hasCustomHeader = isTruthyAttribute(value)
 
             "tabBarItem" -> (view as? ScreenView)?.tabBarItem = value as? Map<*, *> ?: emptyMap<String, Any>()
 
@@ -1242,7 +1248,11 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         var didChange = false
 
         if (screen.isSheet) {
-            val sheetTop = windowInsets.getInsets(SYSTEM_BARS).top / density + SHEET_TOP_GAP
+            val topLimit = windowInsets.getInsets(SYSTEM_BARS).top / density + SHEET_TOP_GAP
+            val stackHeight = node.yogaNode.owner?.layoutHeight ?: 0f
+            val sheetTop = screen.draggedTop?.div(density) ?: sheetTop(screen.sheetDetent, stackHeight, topLimit)
+
+            screen.sheetTopLimit = topLimit * density
             didChange = node.yogaNode.getPosition(YogaEdge.TOP).value != sheetTop
             node.yogaNode.setPosition(YogaEdge.TOP, sheetTop)
         }

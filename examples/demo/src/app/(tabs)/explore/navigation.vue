@@ -50,12 +50,16 @@ const styles = computed(() =>
       <Button title="Edit a note" @press="router.push('/explore/edit-note')" />
     </Section>
 
-    <Section title="Modal" footer="A route with presentation: 'modal' in the root layout.">
+    <Section
+      title="Modal"
+      footer="Routes with presentation: 'modal', and 'formSheet' with sheetDetents, in the root layout."
+    >
       <PrimaryButton
         title="Open the modal route"
         :tint="colors.ink"
         @press="router.push('/modal')"
       />
+      <Button title="Open a half-height sheet" @press="router.push('/sheet')" />
     </Section>
 
     <Section title="Deep links" footer="The same path works as a URL from anywhere on the device.">

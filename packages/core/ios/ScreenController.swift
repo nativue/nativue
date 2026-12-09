@@ -26,6 +26,43 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
+    /// A formSheet's heights, as fractions of the screen's: it opens at the smallest.
+    var sheetDetents: [Double] = [1] {
+        didSet {
+            // The same options rendered again: the sheet stays where it is.
+            guard sheetDetents != oldValue else { return }
+
+            applySheetDetents()
+        }
+    }
+
+    /// On the first screen of a formSheet's group, once it's in its navigation controller.
+    func applySheetDetents() {
+        guard stackPresentation == "formSheet", navigationController?.viewControllers.first === self,
+              let sheet = navigationController?.sheetPresentationController
+        else { return }
+
+        let isPresented = navigationController?.presentingViewController != nil
+        let applyDetents = { [self] in
+            sheet.detents = Self.detents(sheetDetents)
+            sheet.prefersGrabberVisible = sheet.detents.count > 1
+        }
+
+        if isPresented { sheet.animateChanges(applyDetents) } else { applyDetents() }
+    }
+
+    private static func detents(_ fractions: [Double]) -> [UISheetPresentationController.Detent] {
+        let fullHeight: [UISheetPresentationController.Detent] = fractions.contains { $0 >= 1 } ? [.large()] : []
+        let partialFractions = fractions.filter { $0 < 1 }.sorted()
+
+        // iOS 15 has only medium and large.
+        guard #available(iOS 16, *) else { return (partialFractions.isEmpty ? [] : [.medium()]) + fullHeight }
+
+        return partialFractions.map { fraction in
+            .custom(identifier: .init("fraction-\(fraction)")) { context in context.maximumDetentValue * fraction }
+        } + fullHeight
+    }
+
     /// On top of a modal, it can't be swiped down without it either.
     var gestureEnabled = true {
         didSet { (container as? ScreenStackView)?.updateModalLocks() }

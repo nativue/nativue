@@ -89,6 +89,7 @@ its own history.
 | `headerTintColor`                                      | `string`                                                | the color of the header's buttons                                                                                                                                   |
 | `headerRight`, `headerLeft`                            | `HeaderItem[]`                                          | buttons in the header, see below                                                                                                                                    |
 | `presentation`                                         | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                                                                                                                     |
+| `sheetDetents`                                         | `number[]`                                              | a `'formSheet'`'s heights, fractions of the screen's, see below                                                                                                     |
 | `gestureEnabled`                                       | `boolean`                                               | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
 | `tabBarLabel`                                          | `string`                                                | the tab's label, when it differs from `title`                                                                                                                       |
 | `tabBarIcon`                                           | an icon, see below                                      | the tab's icon                                                                                                                                                      |
@@ -447,6 +448,18 @@ A route opens as a modal with `presentation`, set in its layout:
 | `'modal'`           | a card over the screen, with its own header; screens pushed from it open inside it |
 | `'formSheet'`       | a sheet: a native sheet on iOS, a Material bottom sheet on Android                 |
 | `'fullScreenModal'` | covers the whole screen                                                            |
+
+A `'formSheet'` stops at the heights in `sheetDetents`, fractions of the screen's (`[1]` by default).
+It opens at the smallest, and is dragged between them; dragged below the smallest, it closes:
+
+```vue
+<Stack.Screen name="filters" :options="{ presentation: 'formSheet', sheetDetents: [0.5, 1] }" />
+```
+
+With more than one, iOS shows a grabber at its top (Android's sheets always have a handle). Both draw
+it over a [custom header](#your-own-header): leave about 24 points free at its top. On Android the
+sheet drags from its header, native or custom. iOS 15
+has only two heights: any fraction under 1 stops at half the screen.
 
 `router.back()` closes it, as does swiping it down. For a modal driven by a ref, without a route,
 use [`<Modal>`](components/modal.md).
