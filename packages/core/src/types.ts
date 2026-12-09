@@ -130,6 +130,8 @@ export interface TextInputMethods {
   /** Focuses the field and opens the keyboard: from @submit-editing, the next field of a form. */
   focus(): void
   blur(): void
+  /** Empties the field, even while typing, and its v-model with it: after sending a message. */
+  clear(): void
 }
 
 export interface LayoutAnimationConfig {

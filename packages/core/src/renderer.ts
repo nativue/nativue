@@ -709,10 +709,18 @@ export const StyleSheet = {
   },
 }
 
+// A count no field reaches: clear() applies whatever was typed meanwhile.
+const ALWAYS_APPLIED_EVENT_COUNT = 2 ** 31 - 1
+
 function textInputMethods(id: number): TextInputMethods {
   return {
     focus: () => native.setInputFocused(id, true),
     blur: () => native.setInputFocused(id, false),
+    // Then as if the user had erased it: v-model and @change-text get ''.
+    clear: () => {
+      native.setProp(id, 'value', { text: '', eventCount: ALWAYS_APPLIED_EVENT_COUNT })
+      globalThis.__dispatch(id, 'changetext', '')
+    },
   }
 }
 

@@ -705,6 +705,12 @@ await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
 assert.equal(viewsById[nameInputId].props.value.text, '') // the field keeps what was typed
 
+// clear() through the ref: native empties it whatever was typed meanwhile, and the model follows.
+press(buttonTitled('Clear the name', componentsId))
+await settle()
+assert.deepEqual(viewsById[nameInputId].props.value, { text: '', eventCount: 2 ** 31 - 1 })
+assert.ok(renderedTexts(componentsId).includes('Hello, stranger 👋'))
+
 // return-key-type="next": submitting the email focuses the password, through its template ref.
 const [, emailInputId, passwordInputId] = renderedViewIds(componentsId).filter(
   (id) => viewsById[id].type === 'TextInput',
