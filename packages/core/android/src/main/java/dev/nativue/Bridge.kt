@@ -1026,6 +1026,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
 
+            "preventsRemove" -> (view as? ScreenView)?.preventsRemove = isTruthyAttribute(value)
+
             "tabBarItem" -> (view as? ScreenView)?.tabBarItem = value as? Map<*, *> ?: emptyMap<String, Any>()
 
             "selectedIndex" -> (view as? TabBarView)?.selectedIndex = int(value)

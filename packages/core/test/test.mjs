@@ -1075,6 +1075,50 @@ await settle()
 assert.equal(rootScreenIds().length, 1)
 assert.equal(topExploreScreenId(), navigationId)
 
+// usePreventRemove: with unsaved changes, leaving the note asks first, whichever way; native keeps the
+// screen meanwhile (preventsRemove). Keep editing stays, Discard leaves, and saving leaves without asking.
+// (These tests run as iOS: there a screen reported dismissed is gone already, and JS just follows.)
+press(buttonTitled('Edit a note', navigationId))
+await settle()
+const noteId = topExploreScreenId()
+assert.equal(titleOf(noteId), 'Edit note')
+assert.equal(viewsById[noteId].props.preventsRemove, false)
+globalThis.__dispatch(descendantOfType(noteId, 'TextInput'), 'changetext', {
+  text: 'Milk',
+  eventCount: 1,
+})
+await settle()
+assert.equal(viewsById[noteId].props.preventsRemove, true)
+
+const alertCountBeforeLeaving = shownAlerts.length
+nextAlertAnswer = 0 // Keep editing
+globalThis.__dispatch(noteId, 'removeprevented') // the back button, or a swipe, native kept off
+await settle()
+await settle()
+assert.equal(shownAlerts.length, alertCountBeforeLeaving + 1)
+assert.equal(shownAlerts.at(-1).title, 'Discard the changes?')
+assert.equal(topExploreScreenId(), noteId)
+
+nextAlertAnswer = 1 // Discard
+globalThis.__dispatch(noteId, 'removeprevented')
+await settle()
+await settle()
+assert.equal(topExploreScreenId(), navigationId)
+
+press(buttonTitled('Edit a note', navigationId))
+await settle()
+const savedNoteId = topExploreScreenId()
+globalThis.__dispatch(descendantOfType(savedNoteId, 'TextInput'), 'changetext', {
+  text: 'Eggs',
+  eventCount: 1,
+})
+await settle()
+const alertCountBeforeSaving = shownAlerts.length
+globalThis.__dispatch(savedNoteId, 'headeritempress', { side: 'right', index: 0 }) // Save
+await settle()
+assert.equal(shownAlerts.length, alertCountBeforeSaving)
+assert.equal(topExploreScreenId(), navigationId)
+
 globalThis.__dispatch(navigationId, 'dismissed') // back button: native pops it and reports it
 await settle()
 assert.deepEqual(exploreScreenIds().map(titleOf), ['Explore', 'Lists'])

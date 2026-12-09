@@ -118,6 +118,7 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
     /// Tapping the selected tab again: UIKit already pops its stack to the first screen; on that first
     /// screen, scroll its list to the top instead (UIKit can't find our scroll views).
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        if viewController === tabBarController.selectedViewController, askToPopToFirst(viewController) { return false }
         if viewController === tabBarController.selectedViewController, !hasScreensToPop(viewController) {
             firstScrollView(in: viewController.view)?.scrollToTop()
         }
@@ -127,7 +128,7 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
 
     /// The selected tab tapped again on a bar JS draws: what tapping it again on the native bar does.
     func reselect() {
-        guard let selected = tabBarController.selectedViewController else { return }
+        guard let selected = tabBarController.selectedViewController, !askToPopToFirst(selected) else { return }
 
         if hasScreensToPop(selected) {
             navigationStack(in: selected)?.popToRootViewController(animated: true)
@@ -154,6 +155,18 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
         }
 
         return nil
+    }
+
+    /// Back to the first screen would take a screen that prevents its removal (usePreventRemove): JS asks
+    /// instead, leaving from the second screen.
+    private func askToPopToFirst(_ viewController: UIViewController) -> Bool {
+        let screens = navigationStack(in: viewController)?.viewControllers.compactMap { $0 as? ScreenController } ?? []
+
+        guard screens.dropFirst().contains(where: \.preventsRemove) else { return false }
+
+        screens[1].onEvent?("removeprevented", nil)
+
+        return true
     }
 
     private func hasScreensToPop(_ viewController: UIViewController) -> Bool {

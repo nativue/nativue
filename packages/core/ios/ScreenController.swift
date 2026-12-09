@@ -28,9 +28,26 @@ final class ScreenController: UIViewController, ContentRoot {
 
     /// On top of a modal, it can't be swiped down without it either.
     var gestureEnabled = true {
+        didSet { (container as? ScreenStackView)?.updateModalLocks() }
+    }
+
+    /// usePreventRemove: the back button, the swipe back and a modal's swipe down leave it on screen and
+    /// report "removeprevented", for JS to ask.
+    var preventsRemove = false {
         didSet {
-            if navigationController?.topViewController === self { navigationController?.isModalInPresentation = !gestureEnabled }
+            (container as? ScreenStackView)?.updateModalLocks()
+            updateBackAction()
         }
+    }
+
+    /// iOS 16+: the back button runs this instead of popping, its look unchanged. Before, the navigation
+    /// controller's shouldPop answers.
+    private func updateBackAction() {
+        guard #available(iOS 16, *) else { return }
+
+        navigationItem.backAction = preventsRemove
+            ? UIAction { [weak self] _ in self?.onEvent?("removeprevented", nil) }
+            : nil
     }
 
     private var reportedSafeAreaInsets: UIEdgeInsets?

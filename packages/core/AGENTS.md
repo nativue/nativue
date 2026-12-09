@@ -107,6 +107,9 @@ Import navigation from `@nativue/core/router`:
   turns falsy, a tab or drawer item is hidden from the bar or panel (custom ones too) and the first
   shown one opens;
   `<Redirect href="/login" />` goes there in place of the screen it's in, when that screen shows.
+- `usePreventRemove(hasUnsavedChanges, ({ leave }) => Alert.alert(..., [{ text: 'Discard', onPress:
+leave }]))` in a screen: while true, every way out (back button, swipes, Android's back,
+  `router.back()`, navigations that pop it) calls it instead; `leave()` goes on.
 - `<Drawer>` (a layout like `<Tabs>`, with `<Drawer.Screen :options="{ title, drawerIcon }">`): items
   switched from a side panel, opened by an edge swipe or the menu button its screens get;
   `useDrawer()` gives `open()`, `close()`, `toggle()`, `isOpen` of the nearest one, `useDrawer('main')`
