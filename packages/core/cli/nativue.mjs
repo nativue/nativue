@@ -35,6 +35,7 @@ import { hotPrelude } from './hot-prelude.mjs'
 import { resolvePlugins } from './plugins.mjs'
 import { linkNativePackages, PLATFORMS, prebuild } from './prebuild.mjs'
 import { runOnAndroid, runOnIOS } from './run.mjs'
+import { keepStatusBarStyle } from './status-bar-style.mjs'
 import { createSymbolicator, framedFiles } from './symbolicate.mjs'
 
 const PORT = 40836 // 0x9F84, from #0E9F84, the nativue green
@@ -219,6 +220,7 @@ function viteConfig({ mode, plugins = [] }) {
         template: {
           compilerOptions: {
             isCustomElement: (tag) => NATIVE_COMPONENT_TAGS.includes(tag),
+            nodeTransforms: [keepStatusBarStyle],
             // Long static runs would become an HTML string for innerHTML, which native views can't take.
             hoistStatic: false,
           },
