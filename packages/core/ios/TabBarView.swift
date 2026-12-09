@@ -136,6 +136,26 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
         }
     }
 
+    /// Whether the selected tab's stack has screens to go back from, or the selected tab's of a navigator
+    /// nested in it: a drawer's edge swipe then goes back.
+    var selectedTabHasScreensToPop: Bool {
+        guard let selected = tabBarController.selectedViewController else { return false }
+
+        return hasScreensToPop(selected) || (firstNestedTabBar(in: selected.view)?.selectedTabHasScreensToPop ?? false)
+    }
+
+    private func firstNestedTabBar(in root: UIView) -> TabBarView? {
+        var queue = root.subviews
+
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            if let tabBar = view as? TabBarView { return tabBar }
+            queue.append(contentsOf: view.subviews)
+        }
+
+        return nil
+    }
+
     private func hasScreensToPop(_ viewController: UIViewController) -> Bool {
         (navigationStack(in: viewController)?.viewControllers.count ?? 0) > 1
     }

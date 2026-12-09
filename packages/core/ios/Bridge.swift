@@ -717,6 +717,13 @@ final class Bridge {
             }
             return node
 
+        case "DrawerLayout":
+            let drawer = DrawerLayoutView()
+            drawer.onOpenChange = { [unowned self] open in
+                dispatchEvent("drawerchange", toNodeId: id, payload: ["open": open])
+            }
+            return NativeNode(view: drawer, measuresContent: false)
+
         case "SwipeableView":
             return NativeNode(view: SwipeableView(frame: .zero), measuresContent: false)
 
@@ -1047,6 +1054,15 @@ final class Bridge {
 
         case "selectedIndex":
             (node.view as? TabBarView)?.select(index: value as? Int ?? 0)
+
+        case "drawerOpen":
+            (node.view as? DrawerLayoutView)?.setOpen(isTruthyAttribute(value))
+
+        case "drawerPosition":
+            (node.view as? DrawerLayoutView)?.isOnRight = value as? String == "right"
+
+        case "drawerSwipeEnabled":
+            (node.view as? DrawerLayoutView)?.isSwipeEnabled = value is NSNull || isTruthyAttribute(value)
 
         case "tabBarHidden":
             (node.view as? TabBarView)?.setTabBarHidden(isTruthyAttribute(value))

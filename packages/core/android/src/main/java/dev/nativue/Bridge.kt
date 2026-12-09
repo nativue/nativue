@@ -355,10 +355,15 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         updateCanGoBack()
     }
 
-    /** System back: closes the top <Modal>, else pops the innermost visible stack. */
+    /** System back: closes the top <Modal>, else an open <Drawer>, else pops the innermost visible stack. */
     fun goBack(): Boolean {
         modalHostsByNodeId.values.filter { it.isShowing }.maxByOrNull { it.presentationOrder }?.let {
             it.requestClose()
+            return true
+        }
+
+        openDrawer()?.let {
+            it.closeByUser()
             return true
         }
 
@@ -369,11 +374,23 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     }
 
     private fun updateCanGoBack() {
-        val canGoBack = modalHostsByNodeId.values.any { it.isShowing } || innermostStackThatCanGoBack() != null
+        val canGoBack =
+            modalHostsByNodeId.values.any { it.isShowing } || openDrawer() != null || innermostStackThatCanGoBack() != null
         if (canGoBack == this.canGoBack) return
 
         this.canGoBack = canGoBack
         onCanGoBackChange(canGoBack)
+    }
+
+    /** An open drawer no screen covers: a sheet over it is what back closes first. */
+    private fun openDrawer(): DrawerLayoutView? = nodesById.values
+        .mapNotNull { it.view as? DrawerLayoutView }
+        .firstOrNull { it.isShown && it.isOpen && isOnTopOfItsStacks(it) }
+
+    private fun isOnTopOfItsStacks(view: View): Boolean = generateSequence(view) { it.parent as? View }.all { child ->
+        val stack = child.parent as? ScreenStackView ?: return@all true
+
+        stack.screenChildren().lastOrNull() === child
     }
 
     /** The deepest showing stack wins: a tab's stack over the root one, a modal's group over both. */
@@ -806,6 +823,15 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         }
 
         "SwipeableView" -> NativeNode(SwipeableView(activity), measuresContent = false)
+        "DrawerLayout" -> {
+            val drawer = DrawerLayoutView(activity)
+
+            drawer.onOpenChange = { open ->
+                dispatchEvent("drawerchange", id, mapOf("open" to open))
+                updateCanGoBack()
+            }
+            NativeNode(drawer, measuresContent = false)
+        }
 
         "PressableView" -> {
             val pressableView = PressableView(activity)
@@ -990,6 +1016,15 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             "inactiveTintColor" -> (view as? TabBarView)?.inactiveTintColor = androidColor(value)
 
             "barBackgroundColor" -> (view as? TabBarView)?.barBackgroundColor = androidColor(value)
+
+            "drawerOpen" -> {
+                (view as? DrawerLayoutView)?.setOpen(isTruthyAttribute(value))
+                updateCanGoBack()
+            }
+
+            "drawerPosition" -> (view as? DrawerLayoutView)?.isOnRight = value == "right"
+
+            "drawerSwipeEnabled" -> (view as? DrawerLayoutView)?.isSwipeEnabled = value == null || isTruthyAttribute(value)
 
             "tabBarHidden" -> (view as? TabBarView)?.barHidden = isTruthyAttribute(value)
 

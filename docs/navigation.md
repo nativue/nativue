@@ -29,8 +29,8 @@ Query strings are params too: `/search?q=shoes` gives `q`.
 ## Layouts
 
 A `_layout.vue` decides how the routes in its folder are shown: in a `<Stack>` (screens pushed on top
-of each other, with a back button) or in `<Tabs>` (a tab bar). Without one, the app's root is a
-`<Stack>`.
+of each other, with a back button), in `<Tabs>` (a tab bar) or in a `<Drawer>` (a side panel). Without
+one, the app's root is a `<Stack>`.
 
 ```vue
 <!-- app/_layout.vue -->
@@ -79,23 +79,31 @@ its own history.
 
 ## Screen options
 
-| Option                                             | Type                                                    | Description                                                                                                                                                         |
-| -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`                                            | `string`                                                | the header's title, and the tab's label                                                                                                                             |
-| `headerShown`                                      | `boolean`                                               | `false` hides the header                                                                                                                                            |
-| `header`                                           | a component                                             | drawn instead of the native header, see [Your own header](#your-own-header)                                                                                         |
-| `headerLargeTitle`                                 | `boolean`                                               | iOS's large title, which collapses as the content scrolls                                                                                                           |
-| `headerBackTitle`                                  | `string`                                                | the back button's text on the next screen (iOS)                                                                                                                     |
-| `headerTintColor`                                  | `string`                                                | the color of the header's buttons                                                                                                                                   |
-| `headerRight`, `headerLeft`                        | `HeaderItem[]`                                          | buttons in the header, see below                                                                                                                                    |
-| `presentation`                                     | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                                                                                                                     |
-| `gestureEnabled`                                   | `boolean`                                               | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
-| `tabBarLabel`                                      | `string`                                                | the tab's label, when it differs from `title`                                                                                                                       |
-| `tabBarIcon`                                       | an icon, see below                                      | the tab's icon                                                                                                                                                      |
-| `tabBarBadge`                                      | `string \| number`                                      | a badge on the tab                                                                                                                                                  |
-| `tabBarActiveTintColor`, `tabBarInactiveTintColor` | `string`                                                | the tab bar's colors: set them in `<Tabs :screen-options>`                                                                                                          |
-| `tabBarBackgroundColor`                            | `string`                                                | the tab bar's background (Android and iOS 18; iOS 26 keeps its glass bar)                                                                                           |
-| `lazy`                                             | `boolean`                                               | in `<Tabs>`: builds the tab only when it's first opened                                                                                                             |
+| Option                                                 | Type                                                    | Description                                                                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`                                                | `string`                                                | the header's title, and the tab's label                                                                                                                             |
+| `headerShown`                                          | `boolean`                                               | `false` hides the header                                                                                                                                            |
+| `header`                                               | a component                                             | drawn instead of the native header, see [Your own header](#your-own-header)                                                                                         |
+| `headerLargeTitle`                                     | `boolean`                                               | iOS's large title, which collapses as the content scrolls                                                                                                           |
+| `headerBackTitle`                                      | `string`                                                | the back button's text on the next screen (iOS)                                                                                                                     |
+| `headerTintColor`                                      | `string`                                                | the color of the header's buttons                                                                                                                                   |
+| `headerRight`, `headerLeft`                            | `HeaderItem[]`                                          | buttons in the header, see below                                                                                                                                    |
+| `presentation`                                         | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                                                                                                                     |
+| `gestureEnabled`                                       | `boolean`                                               | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
+| `tabBarLabel`                                          | `string`                                                | the tab's label, when it differs from `title`                                                                                                                       |
+| `tabBarIcon`                                           | an icon, see below                                      | the tab's icon                                                                                                                                                      |
+| `tabBarBadge`                                          | `string \| number`                                      | a badge on the tab                                                                                                                                                  |
+| `tabBarActiveTintColor`, `tabBarInactiveTintColor`     | `string`                                                | the tab bar's colors: set them in `<Tabs :screen-options>`                                                                                                          |
+| `tabBarBackgroundColor`                                | `string`                                                | the tab bar's background (Android and iOS 18; iOS 26 keeps its glass bar)                                                                                           |
+| `lazy`                                                 | `boolean`                                               | in `<Tabs>`: builds the tab only when it's first opened                                                                                                             |
+| `drawerLabel`                                          | `string`                                                | the item's label in a `<Drawer>`, when it differs from `title`                                                                                                      |
+| `drawerIcon`                                           | a component (`@nativue/icons`) or `{ uri }`             | the item's icon in the drawer's default content                                                                                                                     |
+| `drawerPosition`                                       | `'left' \| 'right'`                                     | the side it slides in from; `'left'` by default                                                                                                                     |
+| `drawerWidth`                                          | `number`                                                | the panel's width; up to 320, leaving 56 of the screen                                                                                                              |
+| `drawerSwipeEnabled`                                   | `boolean`                                               | `false` turns off opening and closing it with a swipe                                                                                                               |
+| `drawerActiveTintColor`, `drawerInactiveTintColor`     | `string`                                                | the default content's colors                                                                                                                                        |
+| `drawerActiveBackgroundColor`, `drawerBackgroundColor` | `string`                                                | the open item's highlight and the panel's background                                                                                                                |
+| `drawerOverlayColor`                                   | `string`                                                | over the content while it's open; `'transparent'` to not dim it                                                                                                     |
 
 An icon, in `tabBarIcon` or a header button's `icon`, is one of:
 
@@ -223,6 +231,56 @@ const options = {
 
 A `HeaderItem` has a `title`, an optional `icon` (shown instead of the title, which still names it
 for screen readers) and `onPress`.
+
+## Drawer
+
+`<Drawer>` switches between its routes like `<Tabs>`, from a panel that slides in from the side. Each
+item keeps its own history, as a tab does.
+
+```vue
+<!-- app/(drawer)/_layout.vue -->
+<script setup lang="ts">
+import { InboxIcon, SettingsIcon } from '@nativue/icons/lucide'
+import { Drawer } from '@nativue/core/router'
+</script>
+
+<template>
+  <Drawer :screen-options="{ drawerActiveTintColor: '#0e9f84' }">
+    <Drawer.Screen name="index" :options="{ title: 'Inbox', drawerIcon: InboxIcon }" />
+    <Drawer.Screen name="settings" :options="{ title: 'Settings', drawerIcon: SettingsIcon }" />
+  </Drawer>
+</template>
+```
+
+- It opens with a swipe from its edge, or with the menu button the first screen of each item gets on
+  its side of the header (unless it has a `headerLeft`, or a `headerRight` for a drawer on the right).
+  On a screen that can go back, the edge goes back instead.
+- A tap on the dimmed content, a swipe, going back (Android's back, `router.back()`) or opening an
+  item closes it.
+- `useDrawer()` in its screens gives `open()`, `close()`, `toggle()` and `isOpen` of the nearest
+  drawer. A drawer nested in another, say filters on the right inside the app's drawer on the left,
+  reaches the outer one by its `id`: `<Drawer id="main">`, then `useDrawer('main')`. Its screens get
+  both menu buttons, each on its drawer's side.
+- Its default content lists the items, the open one highlighted, on a panel against its edge.
+- The `#drawerContent` slot, or the `drawer-content` prop with a component, draws the whole panel
+  instead: its background, margins, rounded corners. Inset from the edges, it floats. It gets
+  `items` (`name`, `label`, `options`, `focused`), `activeIndex`, `select(index)`, which opens an
+  item and closes the drawer, and `close()`. Pad it with `useSafeAreaInsets()`. Native still slides
+  it in and out, `drawerWidth` wide.
+- Headers work as in `<Stack>`: the `header` option, or the `#header` slot for every item's. The menu
+  button is the native header's: a header of your own opens the drawer with `useDrawer().open()`.
+
+```vue
+<Drawer>
+  <template #drawerContent="{ items, select }">
+    <View :style="{ flex: 1, margin: 12, marginTop: insets.top + 12, borderRadius: 28, backgroundColor: '#0b1220' }">
+      <Pressable v-for="(item, index) in items" :key="item.name" @press="select(index)">
+        <Text :style="{ color: item.focused ? '#4af2ae' : '#f1f5f9' }">{{ item.label }}</Text>
+      </Pressable>
+    </View>
+  </template>
+</Drawer>
+```
 
 ## Navigating
 

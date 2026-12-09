@@ -1086,6 +1086,100 @@ press(pressableContaining('Close', customHeaderScreenIds()[0]))
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// A <Drawer>: its items are screens in a tab view with the bar hidden, switched from a panel. The first
+// screen of each item gets a menu button, which opens it.
+globalThis.__openURL('nativue://drawer')
+await settle()
+const drawerModalId = topRootScreenId()
+const drawerParts = (layoutId) => {
+  const [contentId, , panelId] = viewsById[layoutId].children
+  const selectedItemId = () => childScreenIds(contentId)[viewsById[contentId].props.selectedIndex]
+
+  return { contentId, panelId, selectedItemId }
+}
+// The screen a drawer item shows: its page's, or the open item's of a drawer nested in it.
+const pageScreenIn = (itemId) => {
+  const nestedDrawerId = renderedViewIds(itemId).find((id) => viewsById[id].type === 'DrawerLayout')
+
+  return nestedDrawerId === undefined
+    ? descendantOfType(itemId, 'Screen')
+    : pageScreenIn(drawerParts(nestedDrawerId).selectedItemId())
+}
+const drawerId = descendantOfType(drawerModalId, 'DrawerLayout')
+const drawerProps = () => viewsById[drawerId].props
+const { contentId: drawerContentId, panelId: drawerPanelId, selectedItemId } = drawerParts(drawerId)
+const drawerItemScreenId = () => pageScreenIn(selectedItemId())
+const headerItemTitles = (screenId, side) =>
+  (viewsById[screenId].props[`header${side}Items`] ?? []).map(({ title }) => title)
+assert.equal(viewsById[drawerContentId].props.tabBarHidden, true)
+assert.equal(drawerProps().drawerOpen, false)
+assert.equal(titleOf(drawerItemScreenId()), 'Inbox')
+assert.deepEqual(headerItemTitles(drawerItemScreenId(), 'Left'), ['Menu'])
+
+globalThis.__dispatch(drawerItemScreenId(), 'headeritempress', { side: 'left', index: 0 })
+await settle()
+assert.equal(drawerProps().drawerOpen, true)
+for (const label of ['Inbox', 'Starred', 'Settings']) {
+  assert.ok(renderedTexts(drawerPanelId).includes(label))
+}
+assert.equal(
+  viewsById[pressableContaining('Inbox', drawerPanelId)].props.accessibility.selected,
+  true,
+)
+
+// Picking an item opens it and closes the drawer.
+press(pressableContaining('Starred', drawerPanelId))
+await settle()
+assert.equal(titleOf(drawerItemScreenId()), 'Starred')
+assert.equal(drawerProps().drawerOpen, false)
+
+// Starred holds a drawer of its own on the right: its screens get both menu buttons, each on its
+// drawer's side, and useDrawer('main') reaches the outer one.
+const filtersDrawerId = descendantOfType(selectedItemId(), 'DrawerLayout')
+const filters = drawerParts(filtersDrawerId)
+assert.equal(viewsById[filtersDrawerId].props.drawerPosition, 'right')
+assert.deepEqual(headerItemTitles(drawerItemScreenId(), 'Left'), ['Menu'])
+assert.deepEqual(headerItemTitles(drawerItemScreenId(), 'Right'), ['Menu'])
+press(buttonTitled('Open the main drawer', drawerItemScreenId()))
+await settle()
+assert.equal(drawerProps().drawerOpen, true)
+assert.equal(viewsById[filtersDrawerId].props.drawerOpen, false)
+press(pressableContaining('Starred', drawerPanelId))
+await settle()
+globalThis.__dispatch(drawerItemScreenId(), 'headeritempress', { side: 'right', index: 0 })
+await settle()
+assert.equal(viewsById[filtersDrawerId].props.drawerOpen, true)
+assert.equal(drawerProps().drawerOpen, false)
+press(pressableContaining('Starred this week', filters.panelId))
+await settle()
+assert.equal(viewsById[filtersDrawerId].props.drawerOpen, false)
+assert.equal(titleOf(drawerItemScreenId()), 'Recent')
+// A screen of the inner drawer that isn't its first item's still gets both menus: it's an item too.
+assert.deepEqual(headerItemTitles(drawerItemScreenId(), 'Right'), ['Menu'])
+
+// Its own content draws the whole panel: the frame around it is transparent.
+press(pressableContaining('Settings', drawerPanelId))
+await settle()
+globalThis.__dispatch(descendantOfType(drawerItemScreenId(), 'Switch'), 'valuechange', true)
+await settle()
+assert.equal(viewsById[drawerPanelId].style.backgroundColor, processColor('transparent'))
+assert.ok(renderedTexts(drawerPanelId).includes('nativue'))
+press(pressableContaining('Inbox', drawerPanelId))
+await settle()
+assert.equal(titleOf(drawerItemScreenId()), 'Inbox')
+
+// Native reports a swipe; going back then closes the drawer before leaving the modal.
+globalThis.__dispatch(drawerId, 'drawerchange', { open: true })
+await settle()
+assert.equal(drawerProps().drawerOpen, true)
+globalThis.__dispatch(drawerItemScreenId(), 'headeritempress', { side: 'right', index: 0 }) // Close
+await settle()
+assert.equal(drawerProps().drawerOpen, false)
+assert.equal(rootScreenIds().length, 2)
+globalThis.__dispatch(drawerItemScreenId(), 'headeritempress', { side: 'right', index: 0 })
+await settle()
+assert.equal(rootScreenIds().length, 1)
+
 // ---------- Gestures and Animated (native driver) ----------
 
 const gesturesId = await open('explore/gestures')

@@ -4,7 +4,7 @@
 //   app/[...rest].vue       -> catch-all      (params.rest is an array)
 //   app/(group)/x.vue       -> /x             (groups organize files without changing the url)
 //   app/_layout.vue         -> root layout: <Stack /> (the default when missing)
-//   app/(tabs)/_layout.vue  -> nested layout: <Tabs /> or <Stack />, for the routes in its folder
+//   app/(tabs)/_layout.vue  -> nested layout: <Tabs />, <Drawer /> or <Stack />, for the routes in its folder
 //   app/+not-found.vue      -> shown when no route matches
 //
 // Navigation state is a tree: every layout on screen owns a navigator (a stack
@@ -29,10 +29,14 @@ import {
   type SlotsType,
   type VNode,
 } from '@vue/runtime-core'
-import { processColor } from './colors'
+import { parseColor, processColor } from './colors'
 import {
+  Platform,
   provideSafeAreaInsets,
   provideSafeAreaInsetsBelowHeader,
+  useColorScheme,
+  useSafeAreaInsets,
+  useWindowDimensions,
   type EdgeInsets,
 } from './appearance'
 import { FOCUS_KEY, useIsFocused } from './focus'
@@ -85,6 +89,20 @@ export interface ScreenOptions {
   tabBarInactiveTintColor?: string
   tabBarBackgroundColor?: string // iOS 26+ keeps its glass bar: iOS 18 and Android only
   lazy?: boolean
+  // <Drawer> only; the position, width, swipe and colors are the whole drawer's: set them in
+  // <Drawer :screen-options>
+  drawerLabel?: string
+  /** A component (an @nativue/icons icon) or an image: the default content draws these. */
+  drawerIcon?: Component | { uri: string }
+  drawerPosition?: 'left' | 'right'
+  drawerWidth?: number
+  drawerSwipeEnabled?: boolean
+  drawerActiveTintColor?: string
+  drawerInactiveTintColor?: string
+  drawerActiveBackgroundColor?: string
+  drawerBackgroundColor?: string
+  /** Over the content while the drawer is open; 'transparent' to not dim it. */
+  drawerOverlayColor?: string
 }
 
 type Segment = { type: 'static' | 'param' | 'catchAll'; name: string }
@@ -149,6 +167,32 @@ interface TabsNavigator extends Navigator {
   state: { activeIndex: number }
 }
 
+interface DrawerNavigator extends TabsNavigator {
+  drawer: { isOpen: boolean }
+}
+
+/** What a <Drawer>'s content (its #drawerContent slot or drawer-content prop) gets. */
+export interface DrawerContentProps {
+  items: { name: string; label: string; options: ScreenOptions; focused: boolean }[]
+  activeIndex: number
+  /** Opens the item and closes the drawer. */
+  select: (index: number) => void
+  close: () => void
+}
+
+interface DrawerMenus {
+  readonly left?: DrawerControls
+  readonly right?: DrawerControls
+}
+
+/** useDrawer(): the enclosing <Drawer>, or the one with that id. */
+export interface DrawerControls {
+  readonly isOpen: boolean
+  open: () => void
+  close: () => void
+  toggle: () => void
+}
+
 /** What a custom tab bar (<Tabs>' #tabBar slot) gets: the tabs in their order, and how to switch. */
 export interface TabBarSlotProps {
   tabs: { name: string; label: string; options: ScreenOptions; focused: boolean }[]
@@ -172,6 +216,11 @@ interface NavigatorOptions {
 const ENTRY_KEY: InjectionKey<Entry | null> = Symbol('page entry')
 const LAYOUT_ENTRY_KEY: InjectionKey<Entry> = Symbol('layout entry')
 const NAVIGATOR_KEY: InjectionKey<NavigatorOptions> = Symbol('navigator options')
+const DRAWER_KEY: InjectionKey<DrawerControls> = Symbol('drawer')
+const DRAWERS_BY_ID_KEY: InjectionKey<Record<string, DrawerControls>> = Symbol('drawers by id')
+// The drawers whose menu buttons the first screens below get, by side: only an item's own first screen,
+// not a screen pushed or presented over it.
+const DRAWER_MENUS_KEY: InjectionKey<DrawerMenus | null> = Symbol('drawer menus')
 
 // ---------- Route tree ----------
 
@@ -501,6 +550,33 @@ function createTabsNavigator(layoutEntry: Entry): TabsNavigator {
   return navigator
 }
 
+// A drawer switches between its items as tabs do; open, it's what going back closes first, and opening an
+// item closes it.
+function createDrawerNavigator(layoutEntry: Entry): DrawerNavigator {
+  const navigator = createTabsNavigator(layoutEntry)
+  const drawer = shallowReactive({ isOpen: false })
+  const { open, back, canGoBack } = navigator
+
+  return Object.assign(navigator, {
+    drawer,
+
+    open(chain: RouteNode[], target: Target, mode: NavigationMode) {
+      drawer.isOpen = false
+      open(chain, target, mode)
+    },
+
+    back() {
+      if (!drawer.isOpen) return back()
+
+      drawer.isOpen = false
+
+      return true
+    },
+
+    canGoBack: () => drawer.isOpen || canGoBack(),
+  })
+}
+
 function go(href: string, mode: NavigationMode) {
   const { chain, target } = resolveHref(href)
 
@@ -571,6 +647,41 @@ export function useFocusEffect(effect: () => void | (() => void)) {
     { immediate: true },
   )
   onUnmounted(runCleanup)
+}
+
+// In a <Drawer>'s screens: the nearest drawer, or the one with that id above it (<Drawer id="main">).
+export function useDrawer(id?: string): DrawerControls {
+  const drawer = id === undefined ? inject(DRAWER_KEY, null) : inject(DRAWERS_BY_ID_KEY, {})[id]
+
+  if (!drawer) {
+    throw new Error(
+      id === undefined
+        ? 'useDrawer() works in the screens of a <Drawer>'
+        : `useDrawer('${id}'): no <Drawer id="${id}"> around this screen`,
+    )
+  }
+
+  return drawer
+}
+
+// The first screen of a drawer item gets a menu button on the drawer's side of its header, unless it has
+// buttons of its own there.
+const MENU_ICON: NavigationIcon =
+  Platform.OS === 'ios' ? 'line.3.horizontal' : { drawnIcon: { drawer: 'nativue', name: 'menu' } }
+
+function withDrawerMenu(options: ScreenOptions, menus: DrawerMenus | null): ScreenOptions {
+  if (!menus) return options
+
+  const menuButton = (drawer: DrawerControls) => [
+    { title: 'Menu', icon: MENU_ICON, onPress: drawer.open },
+  ]
+  const { left, right } = menus
+
+  return {
+    ...options,
+    ...(left && !options.headerLeft && { headerLeft: menuButton(left) }),
+    ...(right && !options.headerRight && { headerRight: menuButton(right) }),
+  }
 }
 
 // Focus flows down the navigator tree: a screen is focused when its parent is and it's the active one.
@@ -750,10 +861,17 @@ const StackScreen = defineComponent({
   setup(props) {
     provideFocus(() => props.navigator.entries.at(-1) === props.entry)
     const onSafeAreaInsetsChange = provideSafeAreaInsets()
+    const isFirstScreen = props.navigator.entries.indexOf(props.entry) === 0
+    const drawerMenus = isFirstScreen ? inject(DRAWER_MENUS_KEY, null) : null
+
+    provide(DRAWER_MENUS_KEY, drawerMenus)
 
     return (): VNode => {
       const { entry, navigator } = props
-      const options = mergedOptions(entry, props.screenOptions, props.optionsByRouteName)
+      const options = withDrawerMenu(
+        mergedOptions(entry, props.screenOptions, props.optionsByRouteName),
+        drawerMenus,
+      )
 
       return h(
         'Screen',
@@ -766,6 +884,19 @@ const StackScreen = defineComponent({
     }
   },
 })
+
+// The #header slot is the header option of every screen of a <Stack> or a <Drawer>. The options with it
+// are made once, so a push doesn't hand the other screens new options and re-render them; slots aren't
+// reactive, so whether there is one is checked on each render.
+function useScreenOptionsWithSlotHeader(
+  props: { screenOptions?: ScreenOptions },
+  slots: { header?: (props: HeaderProps) => VNode[] },
+) {
+  const SlotHeader = (headerProps: HeaderProps) => slots.header?.(headerProps)
+  const withSlotHeader = computed(() => ({ ...props.screenOptions, header: SlotHeader }))
+
+  return () => (slots.header ? withSlotHeader.value : props.screenOptions)
+}
 
 const StackNavigatorComponent = defineComponent({
   name: 'Stack',
@@ -780,12 +911,7 @@ const StackNavigatorComponent = defineComponent({
     const navigator = (layoutEntry.navigator ??=
       createStackNavigator(layoutEntry)) as StackNavigator
     const { optionsByRouteName } = provideNavigatorOptions()
-    // The #header slot is the header option of every screen in this stack. Computed, so a push
-    // doesn't hand the other screens new options and re-render them.
-    const SlotHeader = (headerProps: HeaderProps) => slots.header?.(headerProps)
-    const screenOptions = computed(() =>
-      slots.header ? { ...props.screenOptions, header: SlotHeader } : props.screenOptions,
-    )
+    const screenOptions = useScreenOptionsWithSlotHeader(props, slots)
 
     return (): VNode =>
       h('ScreenStack', { style: { flex: 1 } }, [
@@ -795,7 +921,7 @@ const StackNavigatorComponent = defineComponent({
             key: entry.key,
             entry,
             navigator,
-            screenOptions: screenOptions.value,
+            screenOptions: screenOptions(),
             optionsByRouteName,
           }),
         ),
@@ -851,10 +977,14 @@ const TabScreen = defineComponent({
     // The page's screen inside the tab reports them; a layout tab's own navigator provides its screens'.
     const onSafeAreaInsetsChange =
       props.tab.node.type === 'page' ? provideSafeAreaInsets() : () => {}
+    const drawerMenus = inject(DRAWER_MENUS_KEY, null)
 
     return () => {
       const { tab } = props
-      const options = mergedOptions(tab, props.screenOptions, props.optionsByRouteName)
+      const options = withDrawerMenu(
+        mergedOptions(tab, props.screenOptions, props.optionsByRouteName),
+        tab.node.type === 'page' ? drawerMenus : null,
+      )
       const tabBarItem = {
         label: tabLabel(tab, options),
         ...iconProps(options.tabBarIcon),
@@ -869,6 +999,21 @@ const TabScreen = defineComponent({
     }
   },
 })
+
+// Tabs (or drawer items) declared with <Tabs.Screen> come first, in that order; the others follow by name.
+function useOrderedTabs(navigator: TabsNavigator, declaredNames: string[]) {
+  return computed(() => {
+    const position = (tab: Entry) => {
+      const declaredPosition = declaredNames.indexOf(tab.node.name)
+
+      return declaredPosition === -1
+        ? declaredNames.length + navigator.tabs.indexOf(tab)
+        : declaredPosition
+    }
+
+    return [...navigator.tabs].sort((first, second) => position(first) - position(second))
+  })
+}
 
 const TabsNavigatorComponent = defineComponent({
   name: 'Tabs',
@@ -889,18 +1034,7 @@ const TabsNavigatorComponent = defineComponent({
     const navigator = (layoutEntry.navigator ??= createTabsNavigator(layoutEntry)) as TabsNavigator
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
 
-    // Tabs declared with <Tabs.Screen> come first, in that order; the others follow by name.
-    const orderedTabs = computed(() => {
-      const position = (tab: Entry) => {
-        const declaredPosition = declaredNames.indexOf(tab.node.name)
-
-        return declaredPosition === -1
-          ? declaredNames.length + navigator.tabs.indexOf(tab)
-          : declaredPosition
-      }
-
-      return [...navigator.tabs].sort((first, second) => position(first) - position(second))
-    })
+    const orderedTabs = useOrderedTabs(navigator, declaredNames)
 
     // `index` is the tab's position in the bar.
     function selectTabAt(index: number) {
@@ -1009,8 +1143,312 @@ const CustomTabBar = defineComponent({
   },
 })
 
+// Any color the renderer takes, as rgba() at that opacity.
+function withOpacity(color: string, opacity: number): string {
+  const rgba = parseColor(color)
+  if (rgba === null) return 'transparent'
+
+  const [red, green, blue, alpha] = [24, 16, 8, 0].map((shift) => (rgba >>> shift) & 0xff)
+
+  return `rgba(${red}, ${green}, ${blue}, ${(alpha / 255) * opacity})`
+}
+
+const DEFAULT_DRAWER_COLORS = {
+  light: { background: '#ffffff', text: '#1c1c1e', activeTint: '#0a84ff' },
+  dark: { background: '#1c1c1e', text: '#f2f2f7', activeTint: '#0a84ff' },
+}
+
+function drawerLabel(item: Entry, options: ScreenOptions): string {
+  return options.drawerLabel ?? options.title ?? item.node.name
+}
+
+// What the drawer shows when its content isn't given: the items, the open one highlighted.
+const DefaultDrawerContent = defineComponent({
+  props: {
+    items: { type: Array as PropType<DrawerContentProps['items']>, required: true },
+    select: { type: Function as PropType<(index: number) => void>, required: true },
+    screenOptions: Object as PropType<ScreenOptions>,
+  },
+
+  setup(props) {
+    const insets = useSafeAreaInsets()
+    const colorScheme = useColorScheme()
+
+    function itemIcon(icon: ScreenOptions['drawerIcon'], color: string) {
+      if (!icon) return null
+      if ('uri' in icon) return h('Image', { source: icon, style: { width: 22, height: 22 } })
+
+      // Raw: options set in a layout are reactive, and Vue warns about a proxied component.
+      return h(toRaw(icon), { color, size: 22 })
+    }
+
+    return () => {
+      const defaults = DEFAULT_DRAWER_COLORS[colorScheme.value]
+      const activeTint = props.screenOptions?.drawerActiveTintColor ?? defaults.activeTint
+      const inactiveTint = props.screenOptions?.drawerInactiveTintColor ?? defaults.text
+      const activeBackground =
+        props.screenOptions?.drawerActiveBackgroundColor ?? withOpacity(activeTint, 0.12)
+
+      return h(
+        'ScrollView',
+        { style: { flex: 1 } },
+        h(
+          'View',
+          { style: { paddingTop: insets.value.top + 12, paddingBottom: insets.value.bottom + 12 } },
+          props.items.map((item, index) => {
+            const color = item.focused ? activeTint : inactiveTint
+
+            return h(
+              Pressable as Component,
+              {
+                key: item.name,
+                'aria-selected': item.focused,
+                style: {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  height: 52,
+                  paddingHorizontal: 16,
+                  marginHorizontal: 12,
+                  borderRadius: 26,
+                  backgroundColor: item.focused ? activeBackground : 'transparent',
+                },
+                onPress: () => props.select(index),
+              },
+              () => [
+                itemIcon(item.options.drawerIcon, color),
+                h('Text', { style: { fontSize: 15, fontWeight: '600', color } }, item.label),
+              ],
+            )
+          }),
+        ),
+      )
+    }
+  },
+})
+
+// The drawer's panel: its own component, so the options it reads re-render only the panel.
+const DrawerPanel = defineComponent({
+  props: {
+    navigator: { type: Object as PropType<DrawerNavigator>, required: true },
+    orderedTabs: { type: Array as PropType<Entry[]>, required: true },
+    render: Function as PropType<(props: DrawerContentProps) => VNode[]>,
+    selectAt: { type: Function as PropType<(index: number) => void>, required: true },
+    ...OPTIONS_PROPS,
+  },
+
+  setup(props) {
+    const activeItem = () => props.navigator.tabs[props.navigator.state.activeIndex]
+    const close = () => (props.navigator.drawer.isOpen = false)
+
+    return () => {
+      const items = props.orderedTabs.map((item) => {
+        const options = mergedOptions(item, props.screenOptions, props.optionsByRouteName)
+
+        return {
+          name: item.node.name,
+          label: drawerLabel(item, options),
+          options,
+          focused: item === activeItem(),
+        }
+      })
+      const contentProps: DrawerContentProps = {
+        items,
+        activeIndex: props.orderedTabs.indexOf(activeItem()),
+        select: props.selectAt,
+        close,
+      }
+
+      if (props.render) return props.render(contentProps)
+
+      return h(DefaultDrawerContent, {
+        items,
+        select: props.selectAt,
+        screenOptions: props.screenOptions,
+      })
+    }
+  },
+})
+
+// The same object each render, so the items don't get new options and re-render.
+const NO_OPTIONS: ScreenOptions = {}
+
+// Reads whether the drawer is open in its own render, so opening it doesn't re-render the <Drawer>, its
+// slot and every item: it gets them rendered already.
+const DrawerHost = defineComponent({
+  inheritAttrs: false,
+  props: { drawer: { type: Object as PropType<{ isOpen: boolean }>, required: true } },
+
+  setup(props, { attrs, slots }) {
+    return () =>
+      h(
+        'DrawerLayout',
+        {
+          ...attrs,
+          drawerOpen: props.drawer.isOpen,
+          onDrawerChange: ({ open }: { open: boolean }) => (props.drawer.isOpen = open),
+        },
+        slots.default?.(),
+      )
+  },
+})
+
+// <Drawer>: its items are screens like tabs, switched from a panel that slides in from the side. The
+// content stays in a native tab view with its bar hidden, so each item keeps its own history. With an id,
+// useDrawer(id) reaches it from screens of drawers nested in it.
+const DrawerNavigatorComponent = defineComponent({
+  name: 'Drawer',
+  // Attributes go to the drawer's native view.
+  inheritAttrs: false,
+  props: {
+    id: String,
+    screenOptions: Object as PropType<ScreenOptions>,
+    // The same as the #drawerContent slot: a component that gets the slot's props.
+    drawerContent: [Object, Function] as PropType<Component>,
+  },
+  slots: Object as SlotsType<{
+    default?: () => VNode[]
+    drawerContent?: (props: DrawerContentProps) => VNode[]
+    header?: (props: HeaderProps) => VNode[]
+  }>,
+
+  setup(props, { attrs, slots }) {
+    const layoutEntry = inject(LAYOUT_ENTRY_KEY)!
+    // A layout hot reloaded from <Tabs> to <Drawer> had a navigator without a drawer.
+    const navigator =
+      layoutEntry.navigator && 'drawer' in layoutEntry.navigator
+        ? (layoutEntry.navigator as DrawerNavigator)
+        : (layoutEntry.navigator = createDrawerNavigator(layoutEntry))
+    const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
+    const orderedTabs = useOrderedTabs(navigator, declaredNames)
+    const windowSize = useWindowDimensions()
+    const colorScheme = useColorScheme()
+    const screenOptions = useScreenOptionsWithSlotHeader(props, slots)
+    const side = () => (screenOptions()?.drawerPosition === 'right' ? 'right' : 'left')
+    const { drawer } = navigator
+
+    const controls: DrawerControls = {
+      get isOpen() {
+        return drawer.isOpen
+      },
+      open: () => (drawer.isOpen = true),
+      close: () => (drawer.isOpen = false),
+      toggle: () => (drawer.isOpen = !drawer.isOpen),
+    }
+    const drawersById = inject(DRAWERS_BY_ID_KEY, {})
+    const enclosingMenus = inject(DRAWER_MENUS_KEY, null)
+
+    provide(DRAWER_KEY, controls)
+    provide(DRAWERS_BY_ID_KEY, props.id ? { ...drawersById, [props.id]: controls } : drawersById)
+    // A drawer nested in another on the other side: its screens get both menu buttons.
+    provide(DRAWER_MENUS_KEY, {
+      get left() {
+        return side() === 'left' ? controls : enclosingMenus?.left
+      },
+      get right() {
+        return side() === 'right' ? controls : enclosingMenus?.right
+      },
+    })
+
+    // `index` is the item's position in the drawer.
+    function selectAt(index: number) {
+      const item = orderedTabs.value[index]
+
+      if (!item) return
+
+      navigator.state.activeIndex = navigator.tabs.indexOf(item)
+      drawer.isOpen = false
+    }
+
+    // Made once, so the panel doesn't get a new render function, and re-render, with every <Drawer>'s.
+    const drawerContentComponentRender = computed(() => {
+      const component = props.drawerContent
+
+      return component && ((contentProps: DrawerContentProps) => [h(component, contentProps)])
+    })
+
+    return () => {
+      const options = screenOptions() ?? NO_OPTIONS
+      const renderContent = slots.drawerContent ?? drawerContentComponentRender.value
+      const width = options.drawerWidth ?? Math.min(320, windowSize.value.width - 56)
+      const background =
+        options.drawerBackgroundColor ?? DEFAULT_DRAWER_COLORS[colorScheme.value].background
+      const children = [
+        h(
+          'TabBar',
+          {
+            style: { flex: 1 },
+            selectedIndex: orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]),
+            tabBarHidden: true,
+          },
+          [
+            slots.default?.(),
+            ...orderedTabs.value.map((tab) =>
+              h(TabScreen, {
+                key: tab.key,
+                tab,
+                navigator,
+                screenOptions: options,
+                optionsByRouteName,
+              }),
+            ),
+          ],
+        ),
+        // The scrim: native fades it with the panel.
+        h('View', {
+          style: {
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: options.drawerOverlayColor ?? '#00000066',
+          },
+        }),
+        h(
+          'View',
+          {
+            style: {
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              [side()]: 0,
+              width,
+              // Your own content draws the whole panel: its background, margins or rounded corners.
+              backgroundColor: renderContent ? 'transparent' : background,
+            },
+          },
+          [
+            h(DrawerPanel, {
+              navigator,
+              orderedTabs: orderedTabs.value,
+              render: renderContent,
+              selectAt,
+              screenOptions: options,
+              optionsByRouteName,
+            }),
+          ],
+        ),
+      ]
+
+      return h(
+        DrawerHost,
+        {
+          drawer,
+          style: { flex: 1 },
+          drawerPosition: side(),
+          drawerSwipeEnabled: options.drawerSwipeEnabled ?? true,
+          ...attrs,
+        },
+        () => children,
+      )
+    }
+  },
+})
+
 export const Stack = Object.assign(StackNavigatorComponent, { Screen: NavigatorScreen })
 export const Tabs = Object.assign(TabsNavigatorComponent, { Screen: NavigatorScreen })
+export const Drawer = Object.assign(DrawerNavigatorComponent, { Screen: NavigatorScreen })
 
 // Navigates by default (back to the route if it's in a stack); `push` always adds
 // a screen, `replace` swaps the current one.

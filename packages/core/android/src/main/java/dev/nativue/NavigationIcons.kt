@@ -13,6 +13,12 @@ object NavigationIcons {
     fun show(item: Map<*, *>, view: ImageView, size: Int) {
         val source = item["image"] as? String
         val icon = item["drawnIcon"] as? Map<*, *>
+        val builtInIcon = BUILT_IN_ICONS[icon?.get("name")].takeIf { icon?.get("drawer") == "nativue" }
+
+        if (builtInIcon != null) {
+            view.tag = null // an image still loading for the item before doesn't replace it
+            return view.setImageResource(builtInIcon)
+        }
         val draw = (icon?.get("drawer") as? String)?.let(drawersByName::get)
 
         view.tag = source
@@ -21,4 +27,7 @@ object NavigationIcons {
         view.setImageDrawable(null)
         RemoteImageView.loadBitmap(view.context, source) { bitmap -> if (view.tag == source) view.setImageBitmap(bitmap) }
     }
+
+    /** Icons core itself draws: { drawer: "nativue", name }. */
+    private val BUILT_IN_ICONS = mapOf("menu" to R.drawable.nativue_menu)
 }

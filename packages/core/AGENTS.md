@@ -76,13 +76,13 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
 
 Every `.vue` file in `src/app` is a screen, and its path is its URL:
 
-| File                  | URL                                                    |
-| --------------------- | ------------------------------------------------------ |
-| `app/index.vue`       | `/`                                                    |
-| `app/items/[id].vue`  | `/items/42`, param `id`                                |
-| `app/(tabs)/home.vue` | `/home`: a folder in parentheses groups without a path |
-| `app/_layout.vue`     | the layout of its folder: a `<Stack>` or a `<Tabs>`    |
-| `app/+not-found.vue`  | shown when no route matches                            |
+| File                  | URL                                                         |
+| --------------------- | ----------------------------------------------------------- |
+| `app/index.vue`       | `/`                                                         |
+| `app/items/[id].vue`  | `/items/42`, param `id`                                     |
+| `app/(tabs)/home.vue` | `/home`: a folder in parentheses groups without a path      |
+| `app/_layout.vue`     | the layout of its folder: `<Stack>`, `<Tabs>` or `<Drawer>` |
+| `app/+not-found.vue`  | shown when no route matches                                 |
 
 Import navigation from `@nativue/core/router`:
 
@@ -101,6 +101,13 @@ Import navigation from `@nativue/core/router`:
   `HeaderProps` (`title`, `options`, `canGoBack`, `back()`) and pads itself with
   `useSafeAreaInsets().top`. `<Stack>`' `#header="{ title, canGoBack, back }"` slot does it for
   every screen of the stack.
+- `<Drawer>` (a layout like `<Tabs>`, with `<Drawer.Screen :options="{ title, drawerIcon }">`): items
+  switched from a side panel, opened by an edge swipe or the menu button its screens get;
+  `useDrawer()` gives `open()`, `close()`, `toggle()`, `isOpen` of the nearest one, `useDrawer('main')`
+  the one with `id="main"` around it;
+  `#drawerContent="{ items, select, close }"` or `:drawer-content="MyContent"` draws the whole panel
+  (margins and rounded corners make it float); `drawerWidth`, `drawerOverlayColor`; `header` /
+  `#header` as in `<Stack>`.
 
 ## APIs
 
