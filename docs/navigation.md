@@ -83,6 +83,7 @@ its own history.
 | -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `title`                                            | `string`                                                | the header's title, and the tab's label                                                                                                                             |
 | `headerShown`                                      | `boolean`                                               | `false` hides the header                                                                                                                                            |
+| `header`                                           | a component                                             | drawn instead of the native header, see [Your own header](#your-own-header)                                                                                         |
 | `headerLargeTitle`                                 | `boolean`                                               | iOS's large title, which collapses as the content scrolls                                                                                                           |
 | `headerBackTitle`                                  | `string`                                                | the back button's text on the next screen (iOS)                                                                                                                     |
 | `headerTintColor`                                  | `string`                                                | the color of the header's buttons                                                                                                                                   |
@@ -114,12 +115,24 @@ The bar tints them with its colors: only their shape counts.
 The `#tabBar` slot of `<Tabs>` replaces the platform's bar (iOS 26's floating glass one included)
 with the views you draw. The tabs stay native: each keeps its own history and stays mounted.
 
-```vue
+````vue
 <script setup lang="ts">
 import { useSafeAreaInsets } from 'vue'
 import { Tabs } from '@nativue/core/router'
 import { HouseIcon, InboxIcon } from '@nativue/icons/lucide'
 
+### Your own header
+
+The `header` option draws a component of yours instead of the platform's header, above the screen's
+content. It gets the screen's `title`, its `options`, `canGoBack` and `back()`:
+
+```vue
+<!-- components/MyHeader.vue -->
+<script setup lang="ts">
+import { useSafeAreaInsets } from 'vue'
+import type { HeaderProps } from '@nativue/core/router'
+
+defineProps<HeaderProps>()
 const insets = useSafeAreaInsets()
 </script>
 
@@ -144,7 +157,7 @@ const insets = useSafeAreaInsets()
     </template>
   </Tabs>
 </template>
-```
+````
 
 The slot gets `tabs`, in the bar's order, each with its `name`, `label`, `options` (all of the tab's
 options, `tabBarIcon` and `tabBarBadge` included) and whether it's `focused`; `activeIndex`; and
@@ -168,6 +181,37 @@ defineProps<TabBarSlotProps>()
 ```vue
 <Tabs :tab-bar="MyTabBar">…</Tabs>
 ```
+
+  <View :style="{ flexDirection: 'row', paddingTop: insets.top, paddingHorizontal: 16 }">
+    <Pressable v-if="canGoBack" aria-label="Back" @press="back">…</Pressable>
+    <Text role="heading">{{ title }}</Text>
+  </View>
+</template>
+```
+
+```vue
+<Stack :screen-options="{ header: MyHeader }">…</Stack>
+```
+
+`canGoBack` says whether this stack has a screen to go back to. `back()` is `router.back()`, which
+also closes a modal or leaves a nested stack: show a close button on a stack's first screen when it
+opens as a modal.
+
+Set it in `<Stack :screen-options>` for every screen, or in one screen's options. For every screen
+of a stack, the `#header` slot of `<Stack>` does the same without a file of its own:
+
+```vue
+<Stack>
+  <template #header="{ title, canGoBack, back }">
+    <View :style="{ paddingTop: insets.top }">…</View>
+  </template>
+</Stack>
+```
+
+A screen's own `header` option wins over the slot. It's part of the
+screen, so it slides in and out with it; the swipe back still works. `headerShown: false` hides it.
+`headerLargeTitle`, `headerRight` and `headerLeft` are the native header's: draw your own from
+`options`.
 
 ### Header buttons
 

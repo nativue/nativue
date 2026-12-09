@@ -19,6 +19,7 @@ import {
   reactive,
   shallowReactive,
   shallowRef,
+  toRaw,
   watch,
   watchEffect,
   type Component,
@@ -29,7 +30,11 @@ import {
   type VNode,
 } from '@vue/runtime-core'
 import { processColor } from './colors'
-import { provideSafeAreaInsets, type EdgeInsets } from './appearance'
+import {
+  provideSafeAreaInsets,
+  provideSafeAreaInsetsBelowHeader,
+  type EdgeInsets,
+} from './appearance'
 import { FOCUS_KEY, useIsFocused } from './focus'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
@@ -59,6 +64,8 @@ export interface HeaderItem {
 export interface ScreenOptions {
   title?: string
   headerShown?: boolean
+  /** A component drawn instead of the native header, above the screen's content; it gets HeaderProps. */
+  header?: Component
   headerLargeTitle?: boolean
   headerBackTitle?: string
   headerTintColor?: string
@@ -147,6 +154,14 @@ export interface TabBarSlotProps {
   tabs: { name: string; label: string; options: ScreenOptions; focused: boolean }[]
   activeIndex: number
   select: (index: number) => void
+}
+
+/** What a custom header (the `header` option) gets. */
+export interface HeaderProps {
+  title: string
+  options: ScreenOptions
+  canGoBack: boolean
+  back: () => void
 }
 
 interface NavigatorOptions {
@@ -589,10 +604,9 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
   }
 
   return {
-    // A nested layout's name ('(tabs)') would show in the root bar while it fades out on a swipe back.
-    title: options.title ?? (entry.node.type === 'page' ? entry.node.name : ''),
-    // A nested layout brings its own headers.
-    headerShown: options.headerShown ?? entry.node.type === 'page',
+    title: screenTitle(entry, options),
+    // A nested layout brings its own headers; a custom header replaces the native one.
+    headerShown: !options.header && (options.headerShown ?? entry.node.type === 'page'),
     headerLargeTitle: options.headerLargeTitle ?? false,
     stackPresentation:
       !options.presentation || options.presentation === 'card' ? 'push' : options.presentation,
@@ -604,6 +618,11 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
     onDismissed,
     onHeaderItemPress: pressHeaderItem,
   }
+}
+
+// A nested layout's name ('(tabs)') would show in the root bar while it fades out on a swipe back.
+function screenTitle(entry: Entry, options: ScreenOptions): string {
+  return options.title ?? (entry.node.type === 'page' ? entry.node.name : '')
 }
 
 function mergedOptions(
@@ -639,6 +658,45 @@ const LayoutContent = defineComponent({
 
 function screenContent(entry: Entry): VNode {
   return entry.node.type === 'page' ? h(PageContent, { entry }) : h(LayoutContent, { entry })
+}
+
+const ContentBelowHeader = defineComponent({
+  props: { isBelowHeader: Boolean },
+
+  setup(props, { slots }) {
+    provideSafeAreaInsetsBelowHeader(() => props.isBelowHeader)
+
+    return () => slots.default?.()
+  },
+})
+
+// The screen's content, under its custom header when its options have one. Always in the same
+// wrapper, so a header the page sets on mount, or one shown later, doesn't remount the page.
+function contentWithHeader(entry: Entry, options: ScreenOptions, canGoBack: boolean): VNode {
+  const isHeaderShown = options.headerShown ?? entry.node.type === 'page'
+  const header = isHeaderShown && options.header ? toRaw(options.header) : null
+  const headerProps: HeaderProps = {
+    title: screenTitle(entry, options),
+    options,
+    canGoBack,
+    back: router.back,
+  }
+
+  // Raw: options set in a layout are reactive, and Vue warns about a proxied component.
+  return h('View', { style: { flex: 1 } }, [
+    header && h(header, declaredProps(header, headerProps)),
+    h(ContentBelowHeader, { isBelowHeader: Boolean(header) }, () => screenContent(entry)),
+  ])
+}
+
+// Only the props a header declares: the others would fall through to its native root view.
+function declaredProps(component: Component, props: HeaderProps): Partial<HeaderProps> {
+  const declared = 'props' in component ? component.props : undefined
+  if (!declared) return props
+
+  const names = Array.isArray(declared) ? declared : Object.keys(declared)
+
+  return Object.fromEntries(Object.entries(props).filter(([name]) => names.includes(name)))
 }
 
 // <Stack.Screen> / <Tabs.Screen>: inside a page it sets that page's options; inside <Stack> or <Tabs>
@@ -703,7 +761,7 @@ const StackScreen = defineComponent({
           ...nativeScreenProps(entry, options, () => navigator.remove(entry)),
           onSafeAreaInsetsChange,
         },
-        [screenContent(entry)],
+        [contentWithHeader(entry, options, navigator.entries.indexOf(entry) > 0)],
       )
     }
   },
@@ -712,12 +770,22 @@ const StackScreen = defineComponent({
 const StackNavigatorComponent = defineComponent({
   name: 'Stack',
   props: { screenOptions: Object as PropType<ScreenOptions> },
+  slots: Object as SlotsType<{
+    default?: () => VNode[]
+    header?: (props: HeaderProps) => VNode[]
+  }>,
 
   setup(props, { slots }) {
     const layoutEntry = inject(LAYOUT_ENTRY_KEY)!
     const navigator = (layoutEntry.navigator ??=
       createStackNavigator(layoutEntry)) as StackNavigator
     const { optionsByRouteName } = provideNavigatorOptions()
+    // The #header slot is the header option of every screen in this stack. Computed, so a push
+    // doesn't hand the other screens new options and re-render them.
+    const SlotHeader = (headerProps: HeaderProps) => slots.header?.(headerProps)
+    const screenOptions = computed(() =>
+      slots.header ? { ...props.screenOptions, header: SlotHeader } : props.screenOptions,
+    )
 
     return (): VNode =>
       h('ScreenStack', { style: { flex: 1 } }, [
@@ -727,7 +795,7 @@ const StackNavigatorComponent = defineComponent({
             key: entry.key,
             entry,
             navigator,
-            screenOptions: props.screenOptions,
+            screenOptions: screenOptions.value,
             optionsByRouteName,
           }),
         ),
@@ -747,7 +815,7 @@ function tabContent(
 
   return h('ScreenStack', { style: { flex: 1 } }, [
     h('Screen', { ...nativeScreenProps(tab, options), onSafeAreaInsetsChange }, [
-      screenContent(tab),
+      contentWithHeader(tab, options, false),
     ]),
   ])
 }

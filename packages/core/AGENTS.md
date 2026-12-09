@@ -97,6 +97,10 @@ Import navigation from `@nativue/core/router`:
   tab goes back to its first screen or scrolls to the top); pad it with
   `useSafeAreaInsets().bottom`. Or `<Tabs :tab-bar="MyTabBar">`, a component with
   `defineProps<TabBarSlotProps>()`.
+- `header: MyHeader` (a screen option) draws a component instead of the native header; it gets
+  `HeaderProps` (`title`, `options`, `canGoBack`, `back()`) and pads itself with
+  `useSafeAreaInsets().top`. `<Stack>`' `#header="{ title, canGoBack, back }"` slot does it for
+  every screen of the stack.
 
 ## APIs
 

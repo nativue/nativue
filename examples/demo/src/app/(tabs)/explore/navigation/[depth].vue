@@ -2,6 +2,7 @@
 import { computed, StyleSheet } from 'vue'
 import { Stack, useLocalSearchParams, useRouter } from '@nativue/core/router'
 import Page from '@/components/Page.vue'
+import CustomHeader from '@/components/CustomHeader.vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
 import Section from '@/components/Section.vue'
 import { colors } from '@/lib/theme'
@@ -9,6 +10,13 @@ import { colors } from '@/lib/theme'
 const router = useRouter()
 const params = useLocalSearchParams<{ depth: string; header?: string }>()
 const depth = Number(params.depth)
+
+// ?header=off hides the header, ?header=custom draws CustomHeader instead of the native one.
+const screenOptions = {
+  title: `Screen ${depth}`,
+  headerShown: params.header !== 'off',
+  header: params.header === 'custom' ? CustomHeader : undefined,
+}
 
 const styles = computed(() =>
   StyleSheet.create({
@@ -20,7 +28,7 @@ const styles = computed(() =>
 
 <template>
   <Page>
-    <Stack.Screen :options="{ title: `Screen ${depth}`, headerShown: params.header !== 'off' }" />
+    <Stack.Screen :options="screenOptions" />
 
     <View>
       <Text :style="styles.depth">{{ depth }}</Text>
