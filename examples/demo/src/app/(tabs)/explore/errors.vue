@@ -36,6 +36,17 @@ function throwInTimer() {
   }, 300)
 }
 
+// Nothing awaits it, so nothing catches its rejection.
+function rejectUnhandled() {
+  setTimeout(() => {
+    fetchProfile()
+  }, 300)
+}
+
+async function fetchProfile() {
+  throw new Error('The profile could not be loaded')
+}
+
 // The template reads profile.name, so the next render fails.
 function breakRender() {
   profile.value = null
@@ -59,6 +70,11 @@ function breakRender() {
         title="Throw in an alert's button"
         :tint="colors.pink"
         @press="throwInAlertButton"
+      />
+      <PrimaryButton
+        title="Reject a promise nobody catches"
+        :tint="colors.blue"
+        @press="rejectUnhandled"
       />
     </Section>
 
