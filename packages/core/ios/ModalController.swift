@@ -91,11 +91,33 @@ final class ModalController: UIViewController, ContentRoot, UIAdaptivePresentati
     private func dismissIfPresented() {
         guard isPresented else { return }
 
+        if let alert = presentedViewController as? UIAlertController { return dismissAlertFirst(alert) }
+
         isTransitioning = true
         dismiss(animated: animationType != "none") { [self] in
             isTransitioning = false
             onEvent?("dismiss")
             applyVisibility()
+        }
+    }
+
+    /// The modal's own dismiss would close only the alert over it, and UIKit ignores it while the alert is
+    /// still appearing: the alert goes first, at once, then the modal with its animation.
+    private func dismissAlertFirst(_ alert: UIAlertController) {
+        isTransitioning = true
+
+        let dismissAlert = { [self] in
+            alert.dismiss(animated: false) { [self] in
+                isTransitioning = false
+                applyVisibility()
+            }
+        }
+
+        guard let transition = alert.transitionCoordinator else { return dismissAlert() }
+
+        // Too late to join the transition: it's ending, try again right after.
+        if !transition.animate(alongsideTransition: nil, completion: { _ in dismissAlert() }) {
+            DispatchQueue.main.async(execute: dismissAlert)
         }
     }
 
