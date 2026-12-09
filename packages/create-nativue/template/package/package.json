@@ -22,7 +22,7 @@
     "@nativue/core": "^__NATIVUE_VERSION__",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   },
   "nativue": {
     "ios": {
