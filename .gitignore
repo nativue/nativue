@@ -10,3 +10,6 @@ xcuserdata/
 .idea
 local.properties
 .build
+
+# SwiftPM resolution from local Xcode builds of packages/core
+/packages/core/Package.resolved

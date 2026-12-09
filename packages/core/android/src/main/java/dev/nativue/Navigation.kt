@@ -497,7 +497,7 @@ class ScreenStackView(context: Context) : ContainerView(context) {
     }
 }
 
-private fun ValueAnimator.doOnEnd(action: () -> Unit) {
+internal fun ValueAnimator.doOnEnd(action: () -> Unit) {
     addListener(object : android.animation.AnimatorListenerAdapter() {
         override fun onAnimationEnd(animation: android.animation.Animator) = action()
     })
@@ -617,6 +617,24 @@ class TabBarView(context: Context) : ContainerView(context), ThemeAware {
     /** The selected tab tapped again on a bar JS draws: what tapping it again on the native bar does. */
     fun reselect() = select(selectedIndex)
 
+    /**
+     * Whether the selected tab's stack has screens to go back from, or the selected tab's of a navigator
+     * nested in it: a drawer's edge is then for back.
+     */
+    val selectedTabCanGoBack: Boolean
+        get() {
+            val selected = screens.getOrNull(selectedIndex) ?: return false
+            val nestedTabBar = findFirst<TabBarView>(selected)
+            val stack = findFirst<ScreenStackView>(selected)
+            // A stack inside the nested navigator may be another of its tabs': that navigator knows.
+            val isStackInNestedTabBar = stack != null && nestedTabBar != null &&
+                generateSequence(stack as View) { it.parent as? View }.any { it === nestedTabBar }
+
+            if (isStackInNestedTabBar && nestedTabBar != null) return nestedTabBar.selectedTabCanGoBack
+
+            return stack?.canGoBack == true || nestedTabBar?.selectedTabCanGoBack == true
+        }
+
     private fun select(index: Int) {
         if (index != selectedIndex) return onTabChange(index)
 
@@ -708,4 +726,4 @@ private class TabItemView(context: Context) : LinearLayout(context) {
 }
 
 /** The screens among a container's children, in order. */
-private fun ViewGroup.screenChildren(): List<ScreenView> = (0 until childCount).mapNotNull { getChildAt(it) as? ScreenView }
+internal fun ViewGroup.screenChildren(): List<ScreenView> = (0 until childCount).mapNotNull { getChildAt(it) as? ScreenView }

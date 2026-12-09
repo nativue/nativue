@@ -4,6 +4,7 @@ import { Stack, useFocusEffect, useRouter } from '@nativue/core/router'
 import Page from '@/components/Page.vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
 import Section from '@/components/Section.vue'
+import { session } from '@/lib/session'
 import { colors } from '@/lib/theme'
 
 const router = useRouter()
@@ -68,6 +69,20 @@ const styles = computed(() =>
 
     <Section title="Custom tab bar" footer="A bar drawn in Vue: <Tabs :tab-bar>.">
       <Button title="Open custom tabs" @press="router.push('/custom-tabs')" />
+    </Section>
+
+    <Section
+      title="Protected routes"
+      footer="Account opens only while signed in, Sign in only while signed out: each closes when its guard turns false."
+    >
+      <Text>{{ session ? `Signed in as ${session.name}` : 'Signed out' }}</Text>
+      <Button title="Open the account" @press="router.push('/account')" />
+      <Button title="Sign in" @press="router.push('/sign-in')" />
+      <Button title="Open an old link" @press="router.push('/old-link')" />
+    </Section>
+
+    <Section title="Drawer" footer="Items switched from a panel that slides in from the edge.">
+      <Button title="Open a drawer" @press="router.push('/drawer')" />
     </Section>
   </Page>
 </template>
