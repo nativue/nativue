@@ -1247,14 +1247,22 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     private fun fitScreen(node: NativeNode, screen: ScreenView, windowInsets: WindowInsetsCompat): Boolean {
         var didChange = false
 
-        if (screen.isSheet) {
+        val sheet = screen.sheetOwner
+
+        // A screen pushed inside a sheet takes its place; one no longer in a sheet fills its stack again.
+        val top = if (sheet != null) {
             val topLimit = windowInsets.getInsets(SYSTEM_BARS).top / density + SHEET_TOP_GAP
             val stackHeight = node.yogaNode.owner?.layoutHeight ?: 0f
-            val sheetTop = screen.draggedTop?.div(density) ?: sheetTop(screen.sheetDetent, stackHeight, topLimit)
 
             screen.sheetTopLimit = topLimit * density
-            didChange = node.yogaNode.getPosition(YogaEdge.TOP).value != sheetTop
-            node.yogaNode.setPosition(YogaEdge.TOP, sheetTop)
+            sheetTop(sheet.sheetLayoutFraction, stackHeight, topLimit)
+        } else {
+            0f
+        }
+
+        if (node.yogaNode.getPosition(YogaEdge.TOP).value != top) {
+            node.yogaNode.setPosition(YogaEdge.TOP, top)
+            didChange = true
         }
 
         screen.topInset = (overlap(screen, windowInsets.getInsets(SYSTEM_BARS))[1] * density).toInt()

@@ -26,7 +26,7 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
-    /// A formSheet's heights, as fractions of the screen's: it opens at the smallest.
+    /// A formSheet's heights, as fractions of its full height: it opens at the smallest.
     var sheetDetents: [Double] = [1] {
         didSet {
             // The same options rendered again: the sheet stays where it is.

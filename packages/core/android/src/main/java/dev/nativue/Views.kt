@@ -423,6 +423,8 @@ class ScrollContainerView(context: Context) : ContainerView(context) {
 
     private fun makeScroller(horizontal: Boolean): FrameLayout {
         val scroller = if (horizontal) PagingHorizontalScrollView(context) else PagingVerticalScrollView(context)
+        // A sheet around it takes its share of each drag first (growing, or following it down at the top).
+        scroller.isNestedScrollingEnabled = !horizontal
         (scroller as PagingScroller).pagingEnabled = pagingEnabled
         scroller.isHorizontalScrollBarEnabled = showsHorizontalScrollIndicator
         scroller.isVerticalScrollBarEnabled = showsVerticalScrollIndicator
@@ -516,6 +518,9 @@ private class PagingHorizontalScrollView(context: Context) : HorizontalScrollVie
 
 private class PagingVerticalScrollView(context: Context) : ScrollView(context), PagingScroller {
     override var pagingEnabled = false
+
+    // Its nested scrolling is for a sheet around it: an outer list doesn't take an inner one's drag.
+    override fun onStartNestedScroll(child: View, target: View, nestedScrollAxes: Int) = false
     private var didFling = false
 
     override fun fling(velocityY: Int) {

@@ -82,7 +82,7 @@ export interface ScreenOptions {
   headerLeft?: HeaderItem[]
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
   /**
-   * A formSheet's heights, as fractions of the screen's (0.5 for half): it opens at the smallest and is
+   * A formSheet's heights, as fractions of its full height (0.5 for half): it opens at the smallest and is
    * dragged between them. [1] by default.
    */
   sheetDetents?: number[]
