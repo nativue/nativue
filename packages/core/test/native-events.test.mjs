@@ -2,7 +2,8 @@
 import assert from 'node:assert'
 
 let appState = 'active'
-globalThis.__native = { appState: () => appState }
+let urlToReopen = null
+globalThis.__native = { appState: () => appState, urlToReopen: () => urlToReopen }
 
 const { addNativeListener, AppState, onOpenURL, setURLNavigation } =
   await import('../src/native-events.ts')
@@ -39,6 +40,26 @@ test('calls the listeners of a native event until they are removed', () => {
     ['second', { title: 'Hi' }],
     ['first', { title: 'Again' }],
   ])
+})
+
+test('keeps the URLs that come before the router until it is there', () => {
+  const navigated = []
+
+  globalThis.__openURL('myapp://oauth?code=1')
+  globalThis.__openURL('myapp://early')
+  setURLNavigation((url) => navigated.push(url))
+
+  assert.deepStrictEqual(navigated, ['myapp://oauth?code=1', 'myapp://early'])
+})
+
+test('opens the URL native kept across a reload when the router is there', () => {
+  const navigated = []
+
+  urlToReopen = 'myapp://launch'
+  setURLNavigation((url) => navigated.push(url))
+  urlToReopen = null
+
+  assert.deepStrictEqual(navigated, ['myapp://launch'])
 })
 
 test('lets onOpenURL listeners take a URL before the router', () => {

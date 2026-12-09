@@ -42,6 +42,8 @@ final class Bridge {
     private var accessibilityStatus = AccessibilityStatus()
     /// Kept on the JS queue: the router's screens, reopened after a reload in development.
     private var savedNavigation: String?
+    /// Kept on the JS queue, in debug builds: the URL the app was opened with, until JS reads it.
+    private var urlToReopen: String?
 
     /// Thread-safe: used from the JS queue (requests, and clearing them in run) and Networking's own.
     private let blobStore = BlobStore.shared
@@ -293,6 +295,9 @@ final class Bridge {
     /// Queued on the JS queue, so a URL that opens the app arrives after the bundle has run.
     private func openURL(_ url: URL) {
         evaluate { [unowned self] in
+            #if DEBUG
+            if savedNavigation == nil { urlToReopen = url.absoluteString }
+            #endif
             runtime?.call("__openURL", arguments: [url.absoluteString])
         }
     }
@@ -476,6 +481,11 @@ final class Bridge {
         defineGetter("colorScheme") { [unowned self] _ in colorScheme }
         defineGetter("appState") { [unowned self] _ in appState }
         defineGetter("savedNavigation") { [unowned self] _ in savedNavigation }
+        defineGetter("urlToReopen") { [unowned self] _ in
+            defer { urlToReopen = nil }
+
+            return savedNavigation == nil ? urlToReopen : nil
+        }
         define("saveNavigation") { [unowned self] arguments in savedNavigation = arguments[0] as? String }
 
         define("create") { [unowned self] arguments in

@@ -280,7 +280,8 @@ function vueHotUpdates(sendToApps) {
         file,
         modules: [],
         read: () => readFileSync(file, 'utf8'),
-        server: { ws: { send: sendToApps } },
+        // Full bundle mode has no module graph: the rebuild picks up a changed type import.
+        server: { ws: { send: sendToApps }, moduleGraph: { getModulesByFile: () => undefined } },
       })
     },
   }

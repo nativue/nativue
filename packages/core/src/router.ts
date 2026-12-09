@@ -834,8 +834,6 @@ function hrefFromURL(url: string): string {
   return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '/')
 }
 
-setURLNavigation((url) => router.navigate(hrefFromURL(url)))
-
 // ---------- Components ----------
 
 // Screen options: title, headerShown, headerLargeTitle, headerBackTitle,
@@ -1848,11 +1846,14 @@ function openedRoutes(entry: Entry): OpenedRoute[] {
   ])
 }
 
-function keepNavigationAcrossReloads() {
+function reopenSavedNavigation() {
   const savedRoutes = __native.savedNavigation()
   if (savedRoutes)
     for (const [href, mode] of JSON.parse(savedRoutes) as OpenedRoute[]) go(href, mode)
+}
 
+// Only after the mount, so a reload at launch still reopens the URL that opened the app.
+function saveNavigation() {
   watchEffect(() => __native.saveNavigation(JSON.stringify(openedRoutes(rootEntry))))
 }
 
@@ -1862,8 +1863,20 @@ export function createRouterApp(routeFiles: RouteFiles) {
 
   const { chain, target } = resolveHref('/')
   rootEntry = createEntry(layoutsByDirectory.get('')!, chain.slice(1), target)
-  if (globalThis.__NATIVUE_HOT__) keepNavigationAcrossReloads()
+  if (globalThis.__NATIVUE_HOT__) reopenSavedNavigation()
   if (isDevelopment) addDevTools({ navigate: router.navigate })
 
-  return createApp(defineComponent(() => () => h(LayoutContent, { entry: rootEntry })))
+  const app = createApp(defineComponent(() => () => h(LayoutContent, { entry: rootEntry })))
+  const mount = app.mount
+
+  return Object.assign(app, {
+    mount: () => {
+      const instance = mount()
+
+      setURLNavigation((url) => router.navigate(hrefFromURL(url)))
+      if (globalThis.__NATIVUE_HOT__) saveNavigation()
+
+      return instance
+    },
+  })
 }
