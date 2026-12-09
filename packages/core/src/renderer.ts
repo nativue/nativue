@@ -24,6 +24,7 @@ import { Appearance } from './appearance'
 import { COLOR_PROPERTIES, processColor } from './colors'
 import { FlatListComponent, ImageBackground, Pressable, Swipeable } from './components'
 import { addDevTools, createDevTools, isDevelopment } from './dev-tools'
+import { reportError } from './errors'
 import { processBackgroundImage } from './gradients'
 import { StatusBar } from './status-bar'
 import type { LayoutAnimationConfig, Style, TextInputMethods } from './types'
@@ -799,11 +800,9 @@ if (isDevelopment) {
 // Errors in templates, setup, hooks and handlers: shown natively, with where they happened (in
 // development, Vue's `info` reads like "native event handler").
 function reportVueError(error: unknown, instance: ComponentPublicInstance | null, info: string) {
-  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
-  const stack = error instanceof Error ? (error.stack ?? '') : ''
   const trace = componentFiles(instance?.$ ?? null).map((file) => `  in ${file}`)
 
-  native.reportError(message, [info, ...trace, '', stack].join('\n'))
+  reportError(error, [info, ...trace])
 }
 
 // The app's components from `instance` up to the root (development builds only: they keep each

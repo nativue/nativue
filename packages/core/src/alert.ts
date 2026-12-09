@@ -1,3 +1,4 @@
+import { reportError } from './errors'
 import { asyncCaller } from './native-functions'
 
 export interface AlertButton {
@@ -52,15 +53,11 @@ export const Alert = {
   },
 }
 
-// An error in a handler reaches the error screen, as an event handler's does: few calls await the alert,
-// and an unhandled rejection would go unnoticed.
+// An error in a handler reaches the error screen, as an event handler's does, naming the button.
 async function runHandler(handler: (() => unknown) | undefined, name: string) {
   try {
     await handler?.()
   } catch (error) {
-    const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
-    const stack = error instanceof Error ? (error.stack ?? '') : ''
-
-    __native.reportError(message, [`Alert: ${name}`, '', stack].join('\n'))
+    reportError(error, [`Alert: ${name}`])
   }
 }

@@ -1,6 +1,8 @@
-// The web APIs JavaScript engines don't have, built on the native bridge: console and timers. Runs
-// first, before any other module. Engines (and Node, in tests) that have them keep theirs.
+// The web APIs JavaScript engines don't have, built on the native bridge: console and timers; and the
+// tracking of unhandled promise rejections. Runs first, before any other module. Engines (and Node, in
+// tests) that have them keep theirs.
 import { createConsole } from './console'
+import { reportError } from './errors'
 
 const timerCallbacks = new Map<number, () => void>()
 let nextTimerId = 1
@@ -52,3 +54,21 @@ globalThis.__fireTimer = (timerId) => {
   timerCallbacks.delete(timerId)
   callback?.()
 }
+
+type PromiseRejectionTracker = (options: {
+  allRejections: boolean
+  onUnhandled: (id: number, error: unknown) => void
+  onHandled: (id: number) => void
+}) => void
+
+const hermesInternal = (
+  globalThis as { HermesInternal?: { enablePromiseRejectionTracker?: PromiseRejectionTracker } }
+).HermesInternal
+
+// A promise rejected with nothing to catch it (an async function nobody awaits) is an error too. Hermes
+// tells on a timer, up to 2 s after the rejection: a catch added later finds the error already reported.
+hermesInternal?.enablePromiseRejectionTracker?.({
+  allRejections: true,
+  onUnhandled: (_id, error) => reportError(error, ['Unhandled promise rejection']),
+  onHandled: () => console.warn('A promise reported as unhandled was caught after all'),
+})

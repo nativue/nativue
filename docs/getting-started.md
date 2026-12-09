@@ -134,7 +134,8 @@ With both apps connected, `--platform ios` or `--platform android` picks one for
 
 In development, an error shows on a red screen with its message and stack, mapped to your source
 files. Errors in templates, `setup`, lifecycle hooks and event handlers name the component they came
-from. Fix the file and save: the app reloads.
+from. A promise rejected with nothing to catch it (an `async` function nobody awaits) shows too, as
+"Unhandled promise rejection", up to 2 s after it: catch it before then. Fix the file and save: the app reloads.
 
 ## Release builds
 
