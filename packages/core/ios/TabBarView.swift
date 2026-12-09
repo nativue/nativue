@@ -78,6 +78,15 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
         tabBar.scrollEdgeAppearance = appearance
     }
 
+    /// For a bar JS draws instead: the screens then reach the bottom of this view.
+    func setTabBarHidden(_ hidden: Bool) {
+        if #available(iOS 18, *) {
+            tabBarController.isTabBarHidden = hidden
+        } else {
+            tabBar.isHidden = hidden
+        }
+    }
+
     func select(index: Int) {
         selectedIndex = index
         scheduleSync()

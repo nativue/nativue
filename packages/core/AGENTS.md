@@ -92,6 +92,10 @@ Import navigation from `@nativue/core/router`:
 - `<Stack.Screen :options="{ title: 'Item' }" />` inside a screen sets its header; in a layout,
   `<Stack.Screen name="modal" :options="{ presentation: 'modal' }" />` sets a route's options.
   `gestureEnabled: false` turns off iOS's swipe back from a screen (mid-checkout, say).
+- `<Tabs>`' `#tabBar="{ tabs, activeIndex, select }"` slot draws your own tab bar instead of the
+  platform's (`tab.name`, `tab.label`, `tab.options`, `tab.focused`; `select(index)`); pad it with
+  `useSafeAreaInsets().bottom`. Or `<Tabs :tab-bar="MyTabBar">`, a component with
+  `defineProps<TabBarSlotProps>()`.
 
 ## APIs
 

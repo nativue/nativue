@@ -1042,6 +1042,9 @@ final class Bridge {
         case "selectedIndex":
             (node.view as? TabBarView)?.select(index: value as? Int ?? 0)
 
+        case "tabBarHidden":
+            (node.view as? TabBarView)?.setTabBarHidden(isTruthyAttribute(value))
+
         case "headerRightItems":
             screenController(id)?.setHeaderItems(value, side: "right")
 

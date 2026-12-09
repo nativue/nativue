@@ -546,9 +546,17 @@ class TabBarView(context: Context) : ContainerView(context), ThemeAware {
             requestLayout()
         }
 
+    /** For a bar JS draws instead: the screens then reach the bottom of this view. */
+    var barHidden = false
+        set(value) {
+            field = value
+            bar.visibility = if (value) View.GONE else View.VISIBLE
+            requestLayout()
+        }
+
     /** The bar's height in dp, which the screens stop above. */
     val barHeight: Float
-        get() = (dp(80f) + bottomInset) / resources.displayMetrics.density
+        get() = if (barHidden) 0f else (dp(80f) + bottomInset) / resources.displayMetrics.density
 
     private val bar = LinearLayout(context)
 

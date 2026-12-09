@@ -987,6 +987,33 @@ globalThis.__dispatch(navigationId, 'dismissed') // back button: native pops it 
 await settle()
 assert.deepEqual(exploreScreenIds().map(titleOf), ['Explore', 'Lists'])
 
+// A <Tabs> with a #tabBar slot hides the native bar and draws the slot's, which switches the tabs.
+globalThis.__openURL('nativue://custom-tabs')
+await settle()
+const customTabsId = topRootScreenId()
+const customTabBarId = descendantOfType(customTabsId, 'TabBar')
+const customTabTitles = () =>
+  childScreenIds(customTabBarId).map((id) => titleOf(descendantOfType(id, 'Screen')))
+assert.equal(viewsById[customTabBarId].props.tabBarHidden, true)
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox'])
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 0)
+assert.equal(
+  viewsById[pressableContaining('Home', customTabsId)].props.accessibility.selected,
+  true,
+)
+
+press(pressableContaining('Inbox', customTabsId))
+await settle()
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 1)
+assert.equal(
+  viewsById[pressableContaining('Inbox', customTabsId)].props.accessibility.selected,
+  true,
+)
+
+globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
+await settle()
+assert.equal(rootScreenIds().length, 1)
+
 // ---------- Gestures and Animated (native driver) ----------
 
 const gesturesId = await open('explore/gestures')

@@ -986,6 +986,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "barBackgroundColor" -> (view as? TabBarView)?.barBackgroundColor = androidColor(value)
 
+            "tabBarHidden" -> (view as? TabBarView)?.barHidden = isTruthyAttribute(value)
+
             "visible" -> modalHostsByNodeId[id]?.setVisible(isTruthyAttribute(value))
 
             "animationType" -> modalHostsByNodeId[id]?.animationType = value as? String ?: "none"
