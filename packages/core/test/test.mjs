@@ -1101,6 +1101,23 @@ press(pressableContaining('Inbox', customTabsId))
 await settle()
 assert.deepEqual(reselectedTabBarIds, [customTabBarId])
 
+// <Tabs.Protected>: the Account tab is in the bar only while signed in, and signing out from it opens
+// the first tab shown.
+assert.ok(!renderedTexts(customTabsId).includes('Account'))
+press(pressableContaining('Home', customTabsId))
+await settle()
+press(buttonTitled('Sign in', customTabsId))
+await settle()
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox', 'Account'])
+press(pressableContaining('Account', customTabsId))
+await settle()
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 2)
+press(pressableContaining('Sign out', customTabsId))
+await settle()
+await settle()
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox'])
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 0)
+
 globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
 
 // A <Stack> with a #header slot draws it on each of its screens, in place of the native header.

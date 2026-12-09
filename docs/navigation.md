@@ -284,34 +284,78 @@ import { Drawer } from '@nativue/core/router'
 
 ## Protected routes and redirects
 
-`<Stack.Protected :guard>` (and `<Tabs.Protected>`, `<Drawer.Protected>`) keeps the screens declared
-in it out while its guard is falsy (`false`, or a `null` session): opening one does nothing (a link or
-a deep link included), a tab or drawer item isn't shown, and an open one leaves when the guard turns
-falsy. A stack whose first screen leaves starts again at the app's first route, or its first allowed
-one; a hidden tab or drawer item starts over when it shows again. Opening a route right after changing
-its guard, in the same function, works.
+Every navigator protects routes the same way: wrap their declarations in `<Stack.Protected>`,
+`<Tabs.Protected>` or `<Drawer.Protected>` with a `guard`. While the guard is falsy (`false`, `null`,
+`undefined`), those routes can't be opened: `router.push`, `navigate`, `replace`, a `<Link>` and deep
+links do nothing. The guard can be a boolean or any value, like a session that's `null` while signed
+out. Opening a route right after changing its guard, in the same function, works.
+
+A protected layout (a folder such as `(app)`) protects every route in it, and nested `Protected`s all
+have to pass. A protected screen never mounts, not even for a frame.
+
+What else a falsy guard does depends on the navigator:
+
+| Navigator  | While the guard is falsy                             | When it turns falsy with the route open                                                                                |
+| ---------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `<Stack>`  | the route can't be opened                            | its screen leaves; if it was the first one, the stack starts again at the app's first route (or its first allowed one) |
+| `<Tabs>`   | its tab isn't in the bar, the custom one included    | the first tab shown opens                                                                                              |
+| `<Drawer>` | its item isn't in the panel, the custom one included | the first item shown opens                                                                                             |
+
+A hidden tab or drawer item starts over when it shows again: the next user doesn't find the screens
+the last one opened.
+
+### A sign-in flow, in a stack
 
 ```vue
 <!-- app/_layout.vue -->
 <script setup lang="ts">
 import { Stack } from '@nativue/core/router'
-import { isSignedIn } from '@/lib/session'
+import { session } from '@/lib/session'
 </script>
 
 <template>
   <Stack>
-    <Stack.Protected :guard="isSignedIn">
+    <Stack.Protected :guard="session">
       <Stack.Screen name="(app)" />
     </Stack.Protected>
-    <Stack.Protected :guard="!isSignedIn">
+    <Stack.Protected :guard="!session">
       <Stack.Screen name="sign-in" />
     </Stack.Protected>
   </Stack>
 </template>
 ```
 
-Signing in then swaps the screens: `sign-in` leaves and `(app)` opens, with no navigation code. A
-protected layout (`(app)`) protects every route in its folder.
+Signing in then swaps the screens: `sign-in` leaves and `(app)` opens, with no navigation code.
+
+### A tab only some users see
+
+```vue
+<!-- app/(tabs)/_layout.vue -->
+<template>
+  <Tabs>
+    <Tabs.Screen name="index" :options="{ title: 'Home', tabBarIcon: HouseIcon }" />
+    <Tabs.Protected :guard="user?.isAdmin">
+      <Tabs.Screen name="admin" :options="{ title: 'Admin', tabBarIcon: ShieldIcon }" />
+    </Tabs.Protected>
+  </Tabs>
+</template>
+```
+
+### A drawer item for subscribers
+
+```vue
+<!-- app/(drawer)/_layout.vue -->
+<template>
+  <Drawer>
+    <Drawer.Screen name="index" :options="{ title: 'Inbox', drawerIcon: InboxIcon }" />
+    <Drawer.Protected :guard="session?.isSubscriber">
+      <Drawer.Screen name="reports" :options="{ title: 'Reports', drawerIcon: ChartLineIcon }" />
+    </Drawer.Protected>
+  </Drawer>
+</template>
+```
+
+### Redirects
 
 `<Redirect href="/login" />` in a screen goes there in its place each time it's shown: for an old path,
 or a screen that needs something first. The first screen of a stack or a tab stays under it, as nothing
