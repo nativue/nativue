@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/nativue/nativue/compare/icons-v0.5.0...icons-v0.6.0) (2026-12-09)
+
+
+### Features
+
+* **icons:** update lucide to 1.89.0, and update vue, vite and vue-tsc ([#120](https://github.com/nativue/nativue/issues/120)) ([8e31110](https://github.com/nativue/nativue/commit/8e31110ae7ddbedd56b030f9d2335b075e2995ab))
+
 ## [0.5.0](https://github.com/nativue/nativue/compare/icons-v0.4.0...icons-v0.5.0) (2026-12-04)
 
 

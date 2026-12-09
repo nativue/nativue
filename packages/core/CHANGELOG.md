@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0](https://github.com/nativue/nativue/compare/core-v0.26.0...core-v0.27.0) (2026-12-09)
+
+
+### Features
+
+* clear() on a TextInput ref, and clearing from JS after send works when typed before ([#122](https://github.com/nativue/nativue/issues/122)) ([64b2aa9](https://github.com/nativue/nativue/commit/64b2aa98332669c215d3b2617313c4bfc48a50a1))
+* **icons:** update lucide to 1.89.0, and update vue, vite and vue-tsc ([#120](https://github.com/nativue/nativue/issues/120)) ([8e31110](https://github.com/nativue/nativue/commit/8e31110ae7ddbedd56b030f9d2335b075e2995ab))
+
 ## [0.26.0](https://github.com/nativue/nativue/compare/core-v0.25.0...core-v0.26.0) (2026-12-07)
 
 
