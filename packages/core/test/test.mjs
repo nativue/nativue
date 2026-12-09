@@ -1035,6 +1035,15 @@ press(pressableContaining('Dismiss', topRootScreenId()))
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// A formSheet's sheetDetents reach native as they are.
+press(buttonTitled('Open a half-height sheet', navigationId))
+await settle()
+assert.equal(viewsById[topRootScreenId()].props.stackPresentation, 'formSheet')
+assert.deepEqual(viewsById[topRootScreenId()].props.sheetDetents, [0.5, 1])
+globalThis.__dispatch(topRootScreenId(), 'dismissed')
+await settle()
+assert.equal(rootScreenIds().length, 1)
+
 // <Stack.Protected :guard>: Account can't open while signed out (a deep link neither), Sign in can, and
 // each screen leaves when its guard turns falsy (the session is null when signed out).
 press(buttonTitled('Open the account', navigationId))

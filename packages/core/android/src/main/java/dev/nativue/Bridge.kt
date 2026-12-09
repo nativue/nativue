@@ -813,6 +813,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         "Screen" -> {
             val screen = ScreenView(activity)
             screen.onEvent = { eventName, payload -> dispatchEvent(eventName, id, payload) }
+            screen.onNeedsLayout = rootView::requestLayout
             NativeNode(screen, measuresContent = false).also { node ->
                 node.childContainer = screen.content
                 fillParent(node)
@@ -1026,7 +1027,12 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
 
+            "sheetDetents" -> (view as? ScreenView)?.sheetDetents =
+                (value as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }?.ifEmpty { null } ?: listOf(1f)
+
             "preventsRemove" -> (view as? ScreenView)?.preventsRemove = isTruthyAttribute(value)
+
+            "hasCustomHeader" -> (view as? ScreenView)?.hasCustomHeader = isTruthyAttribute(value)
 
             "tabBarItem" -> (view as? ScreenView)?.tabBarItem = value as? Map<*, *> ?: emptyMap<String, Any>()
 
@@ -1241,10 +1247,22 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     private fun fitScreen(node: NativeNode, screen: ScreenView, windowInsets: WindowInsetsCompat): Boolean {
         var didChange = false
 
-        if (screen.isSheet) {
-            val sheetTop = windowInsets.getInsets(SYSTEM_BARS).top / density + SHEET_TOP_GAP
-            didChange = node.yogaNode.getPosition(YogaEdge.TOP).value != sheetTop
-            node.yogaNode.setPosition(YogaEdge.TOP, sheetTop)
+        val sheet = screen.sheetOwner
+
+        // A screen pushed inside a sheet takes its place; one no longer in a sheet fills its stack again.
+        val top = if (sheet != null) {
+            val topLimit = windowInsets.getInsets(SYSTEM_BARS).top / density + SHEET_TOP_GAP
+            val stackHeight = node.yogaNode.owner?.layoutHeight ?: 0f
+
+            screen.sheetTopLimit = topLimit * density
+            sheetTop(sheet.sheetLayoutFraction, stackHeight, topLimit)
+        } else {
+            0f
+        }
+
+        if (node.yogaNode.getPosition(YogaEdge.TOP).value != top) {
+            node.yogaNode.setPosition(YogaEdge.TOP, top)
+            didChange = true
         }
 
         screen.topInset = (overlap(screen, windowInsets.getInsets(SYSTEM_BARS))[1] * density).toInt()

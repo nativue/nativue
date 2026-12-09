@@ -70,13 +70,24 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
         set(value) {
             field = value
             header.visibility = if (value) View.VISIBLE else View.GONE
+            updateShape()
         }
+
+    /** The `header` option: JS draws the header, as the content's first view. */
+    var hasCustomHeader = false
+        set(value) {
+            field = value
+            updateShape()
+        }
+
+    /** A sheet with a custom header, which draws none, still shows where to drag. */
+    private val floatingDragHandle = DragHandle(context)
 
     /** "push", "modal", "formSheet" or "fullScreenModal". */
     var stackPresentation = "push"
         set(value) {
             field = value
-            updateShape()
+            (parent as? ScreenStackView)?.updateSheetGroups()
         }
 
     val isModal: Boolean
@@ -102,18 +113,106 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
     /** usePreventRemove: a sheet dragged down goes back up, and JS, told as for any dismissal, asks. */
     var preventsRemove = false
 
-    private val sheetDrag = SheetDrag(this, canDismiss = { !preventsRemove }) { onEvent("dismissed", null) }
+    /**
+     * The sheet this screen is in: itself, or, for a screen pushed inside a sheet's group, the group's
+     * first screen, which keeps the group's detent and position. Set by its stack.
+     */
+    var sheetOwner: ScreenView? = null
+        set(value) {
+            field = value
+            updateShape()
+        }
+
+    /** A sheet's group: itself and the screens pushed inside it. Set by its stack. */
+    var sheetGroup: List<ScreenView> = emptyList()
+
+    /** Sliding out with its sheet's group: it stays in it until it's removed. */
+    var isLeavingWithSheet = false
+
+    /** A formSheet's heights, as fractions of its full height, smallest first: it opens at the smallest. */
+    var sheetDetents = listOf(1f)
+        set(value) {
+            val sortedDetents = value.sorted()
+
+            if (sortedDetents == field) return // the same options rendered again: it stays where it is
+
+            field = sortedDetents
+            detentIndex = 0
+            stopSheetSettling()
+            // Dragged or settling, its translation was the sheet's; sliding in, it's the slide's.
+            if (sheetPosition != null) sheetGroup.forEach { screen -> screen.translationY = 0f }
+            sheetPosition = null
+            onNeedsLayout()
+        }
+
+    private var detentIndex = 0
+
+    /** Only a formSheet stops at other heights. */
+    private val activeDetents: List<Float>
+        get() = if (stackPresentation == "formSheet") sheetDetents else listOf(1f)
+
+    private val currentDetent: Float
+        get() = activeDetents[detentIndex.coerceAtMost(activeDetents.lastIndex)]
+
+    /** The fraction of its full height a sheet is laid out at: its detent's, its tallest while it moves. */
+    val sheetLayoutFraction: Float
+        get() = if (sheetPosition != null) activeDetents.last() else currentDetent
+
+    /** Pixels from the stack's top a sheet stops at, at its largest: below the status bar. */
+    var sheetTopLimit = 0f
+
+    /** The bridge lays the screen out again: a new detent moves its top. */
+    var onNeedsLayout: () -> Unit = {}
+
+    /**
+     * Pixels from the stack's top a sheet is at while dragged or settling: its group is laid out at its
+     * tallest meanwhile, and translated here, so a drag lays the tree out twice, not on every move.
+     */
+    private var sheetPosition: Float? = null
+
+    /** Settled on a detent: the translation stays until the new top lands, so it doesn't jump. */
+    private var isSettlingOnDetent = false
+
+    /** Dragged away: its translation is the slide out's now. */
+    private var isLeaving = false
+
+    /** Used by its whole group: a screen pushed inside a sheet drags it, with one settle at a time. */
+    private val ownSheetDrag = SheetDrag(
+        this,
+        canDismiss = { sheetGroup.none { screen -> screen.preventsRemove } },
+        detentOffsets = ::detentOffsets,
+        readOffset = ::sheetOffset,
+        writeOffset = ::moveSheet,
+        lowestVisibleHeight = ::lowestVisibleHeight,
+        onDetentChange = ::settleOnDetent,
+    ) {
+        // Where it is stays (laid out at its tallest, translated): the slide out takes it from there.
+        if (sheetGroup.none { screen -> screen.preventsRemove }) isLeaving = true
+        onEvent("dismissed", null)
+    }
+
+    private val sheetDrag: SheetDrag
+        get() = owner().ownSheetDrag
 
     init {
         applyThemeColors()
         clipChildren = true
         addView(content)
         addView(header)
+        addView(floatingDragHandle)
+        floatingDragHandle.visibility = View.GONE
         header.onEvent = { eventName, payload -> onEvent(eventName, payload) }
     }
 
     override fun applyThemeColors() {
-        background = GradientDrawable().apply { setColor(ThemeColors.surface) }
+        // The same drawable: a sheet keeps its rounded corners.
+        (background as? GradientDrawable ?: GradientDrawable().also { background = it }).setColor(ThemeColors.surface)
+    }
+
+    /** Stops a sheet settling on a detent, whichever of its screens was dragged: it's leaving or changing. */
+    fun stopSheetSettling() {
+        ownSheetDrag.cancelSettling()
+        isSettlingOnDetent = false
     }
 
     /** dp the content starts at: below the header, or at the top without one. */
@@ -124,42 +223,205 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         content.measure(exactly(measuredWidth), exactly(measuredHeight))
         header.measure(exactly(measuredWidth), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        floatingDragHandle.measure(exactly(dp(32f)), exactly(dp(4f)))
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         content.layout(0, 0, right - left, bottom - top)
         header.layout(0, 0, right - left, header.measuredHeight)
+
+        val handleLeft = (right - left - floatingDragHandle.measuredWidth) / 2
+        val handleTop = topInset + dp(16f)
+        floatingDragHandle.layout(
+            handleLeft,
+            handleTop,
+            handleLeft + floatingDragHandle.measuredWidth,
+            handleTop + floatingDragHandle.measuredHeight,
+        )
+
+        followSheet()
     }
 
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
-        isSheet && sheetDrag.shouldIntercept(event, dragAreaBottom = (topInset + header.barHeight).toFloat())
+    private fun owner(): ScreenView = sheetOwner ?: this
+
+    /** Where its sheet is, on the top it's laid out at. */
+    private fun followSheet() {
+        val owner = sheetOwner ?: return
+        val position = owner.sheetPosition
+
+        if (owner.isLeaving) return
+        if (position != null) translationY = position - top else if (owner.isSettlingOnDetent) translationY = 0f
+    }
+
+    // Kept for a sheet sliding out, already removed from its stack.
+    private var knownStackHeight = 0f
+
+    private val stackHeight: Float
+        get() = (parent as? View)?.height?.toFloat()?.also { height -> knownStackHeight = height } ?: knownStackHeight
+
+    /** Pixels from the stack's top the sheet rests at, on its detent. */
+    private val restingTop: Float
+        get() = sheetTop(currentDetent, stackHeight, sheetTopLimit)
+
+    /** Where each detent puts the sheet, in pixels from where it rests. */
+    private fun detentOffsets(): List<Float> =
+        activeDetents.map { fraction -> sheetTop(fraction, stackHeight, sheetTopLimit) - restingTop }
+
+    /** How far below its resting top the sheet is (above: negative), wherever it's laid out. */
+    private fun sheetOffset(): Float = (sheetPosition?.takeIf { !isLeaving } ?: (top + translationY)) - restingTop
+
+    private fun lowestVisibleHeight(): Float = stackHeight - sheetTop(activeDetents.first(), stackHeight, sheetTopLimit)
+
+    /** How much of a sheet shows, from 1 at its resting detent (or above) to 0 gone: the scrim follows it. */
+    val sheetPresence: Float
+        get() {
+            val visibleHeight = stackHeight - restingTop
+
+            return if (visibleHeight <= 0) 1f else 1 - (sheetOffset() / visibleHeight).coerceIn(0f, 1f)
+        }
+
+    private fun moveSheet(offset: Float) {
+        val isFirstMove = sheetPosition == null
+
+        isSettlingOnDetent = false
+        sheetPosition = restingTop + offset
+        sheetGroup.forEach { screen -> screen.followSheet() }
+        if (isFirstMove) onNeedsLayout() // at its tallest while it moves
+    }
+
+    private fun settleOnDetent(index: Int) {
+        if (index !in activeDetents.indices) return
+
+        detentIndex = index
+        sheetPosition = null
+        isSettlingOnDetent = true
+        onNeedsLayout()
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (sheetOwner == null) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) owner().isLeaving = false // JS kept it: it drags again
+
+        return sheetDrag.shouldIntercept(event, dragAreaBottom)
+    }
+
+    // Its header drags it (above), and so does content no child takes (onTouchEvent). A list shares each
+    // drag through nested scrolling, as on iOS: up, the sheet grows to its tallest, then the list scrolls;
+    // down, the list scrolls back to its top, then the sheet follows. Maps, web views and pans keep theirs.
+    override fun onStartNestedScroll(child: View, target: View, axes: Int): Boolean =
+        sheetOwner != null && axes and SCROLL_AXIS_VERTICAL != 0
+
+    override fun onNestedScrollAccepted(child: View, target: View, axes: Int) {
+        super.onNestedScrollAccepted(child, target, axes)
+        sheetDrag.beginSharedDrag()
+    }
+
+    override fun onNestedPreScroll(target: View, dx: Int, dy: Int, consumed: IntArray) {
+        consumed[1] = sheetDrag.takeShare(dy.toFloat(), contentIsAtTop = !target.canScrollVertically(-1)).roundToInt()
+    }
+
+    // What the list couldn't scroll: past its top in the same drag, the sheet follows.
+    override fun onNestedScroll(target: View, dxConsumed: Int, dyConsumed: Int, dxUnconsumed: Int, dyUnconsumed: Int) {
+        if (dyUnconsumed < 0) sheetDrag.takeShare(dyUnconsumed.toFloat(), contentIsAtTop = true)
+    }
+
+    override fun onNestedPreFling(target: View, velocityX: Float, velocityY: Float): Boolean =
+        sheetDrag.takeFling(velocityY)
+
+    override fun onStopNestedScroll(child: View) {
+        super.onStopNestedScroll(child)
+        sheetDrag.endSharedDrag()
+    }
+
+    /**
+     * Pixels from the top a sheet's drag starts in: its header, native or custom (at least its handle's
+     * strip). Without either (a nested layout's), as tall as the native one would be.
+     */
+    private val dragAreaBottom: Float
+        get() {
+            if (!hasCustomHeader) return (topInset + header.barHeight).toFloat()
+
+            // The router puts a custom header first in the content's wrapper.
+            val customHeader = (content.getChildAt(0) as? ViewGroup)?.getChildAt(0)
+
+            return maxOf(customHeader?.bottom ?: 0, topInset + dp(40f)).toFloat()
+        }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = isSheet && sheetDrag.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean = sheetOwner != null && sheetDrag.onTouchEvent(event)
 
     private fun updateShape() {
-        val radius = if (isSheet) dp(28f).toFloat() else 0f
+        val isInSheet = sheetOwner != null
+        val radius = if (isInSheet) dp(28f).toFloat() else 0f
+
         (background as GradientDrawable).cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-        clipToOutline = isSheet
-        header.showsDragHandle = isSheet
+        clipToOutline = isInSheet
+        header.showsDragHandle = isInSheet
+        floatingDragHandle.visibility = if (isInSheet && hasCustomHeader) View.VISIBLE else View.GONE
     }
 }
 
-/** Drags a sheet down from its top area; far or fast enough dismisses it, otherwise it settles back. */
+/** A sheet's handle: a short rounded bar, where it's dragged from. */
+class DragHandle(context: Context) : View(context), ThemeAware {
+    init {
+        background = GradientDrawable().apply { cornerRadius = dp(2f).toFloat() }
+        applyThemeColors()
+    }
+
+    override fun applyThemeColors() {
+        (background as GradientDrawable).setColor(ThemeColors.onSurfaceVariant and 0x66FFFFFF)
+    }
+}
+
+/**
+ * How far from its stack's top a sheet starts, in the same unit: at `fraction` of its full height (from
+ * `topLimit` down), as iOS's detents measure.
+ */
+fun sheetTop(fraction: Float, stackHeight: Float, topLimit: Float) = topLimit + (stackHeight - topLimit) * (1 - fraction)
+
+/**
+ * Drags a sheet from its top area, between its detents (offsets from where it's laid out); far or fast
+ * enough below the smallest dismisses it, otherwise it settles on the nearest.
+ */
 class SheetDrag(
     private val sheet: View,
     private val canDismiss: () -> Boolean = { true },
+    private val detentOffsets: () -> List<Float> = { listOf(0f) },
+    private val readOffset: () -> Float = { sheet.translationY },
+    private val writeOffset: (Float) -> Unit = { sheet.translationY = it },
+    /** How much of it shows at its smallest detent: dragged a quarter of that below, it closes. */
+    private val lowestVisibleHeight: () -> Float = { sheet.height.toFloat() },
+    private val onDetentChange: (index: Int) -> Unit = {},
     private val onDismiss: () -> Unit,
 ) {
     private val touchSlop = ViewConfiguration.get(sheet.context).scaledTouchSlop
+    private var startX = 0f
     private var startY = 0f
+    private var startOffset = 0f
     private var isDragging = false
     private var velocityTracker: VelocityTracker? = null
+    private var settling: ValueAnimator? = null
 
+    /** A touch stopped it settling: if no drag follows, it settles again when the touch ends. */
+    private var wasSettlingInterrupted = false
+
+    /** Stops settling on a detent, without reaching it. */
+    fun cancelSettling() {
+        val animator = settling
+
+        settling = null
+        animator?.cancel()
+    }
+
+    /** Whether a touch starting in its drag area (pixels from its top) has become its drag. */
     fun shouldIntercept(event: MotionEvent, dragAreaBottom: Float): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                wasSettlingInterrupted = settling != null
+                cancelSettling() // grabbed again while settling: the finger takes it from there
+                startX = event.rawX
                 startY = event.rawY
+                startOffset = readOffset()
                 isDragging = false
                 velocityTracker = VelocityTracker.obtain().also { it.addMovement(event) }
                 return false
@@ -168,23 +430,114 @@ class SheetDrag(
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(event)
                 val startedInDragArea = startY - sheet.offsetOnScreenY() < dragAreaBottom
-                isDragging = startedInDragArea && event.rawY - startY > touchSlop
+                val distance = event.rawY - startY
+
+                isDragging = startedInDragArea && isVertical(event) &&
+                    (distance > 0 || canGrow())
             }
+
+            // A tap (taken by a child) on a sheet that was settling.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (wasSettlingInterrupted && !isDragging) settle(0f)
         }
 
         return isDragging
     }
 
+    /** Whether a taller detent is above where it is; a pixel off is rounding (layout is in whole pixels). */
+    fun canGrow(): Boolean = highestOffset() < readOffset() - 1f
+
+    private fun isVertical(event: MotionEvent): Boolean {
+        val distance = abs(event.rawY - startY)
+
+        return distance > touchSlop && distance > abs(event.rawX - startX)
+    }
+
+    /** Moved by a scroll view's drag (nested scrolling) since it began. */
+    private var hasSharedDragMoved = false
+
+    fun beginSharedDrag() {
+        wasSettlingInterrupted = wasSettlingInterrupted || settling != null
+        cancelSettling()
+        hasSharedDragMoved = false
+    }
+
+    /**
+     * Its share of a scroll view's drag step: [scrollDelta] is the content's (positive scrolls it down,
+     * the finger going up). Up, it grows to its tallest; down, it follows once the content is at its top.
+     * Returns what it took, in the content's terms.
+     */
+    fun takeShare(scrollDelta: Float, contentIsAtTop: Boolean): Float {
+        val offset = readOffset()
+        val newOffset = when {
+            scrollDelta > 0 -> maxOf(offset - scrollDelta, highestOffset())
+            scrollDelta < 0 && contentIsAtTop -> offset - scrollDelta
+            else -> return 0f
+        }
+
+        if (newOffset == offset) return 0f
+
+        writeOffset(newOffset)
+        (sheet.parent as? View)?.invalidate() // the scrim follows the sheet
+        hasSharedDragMoved = true
+
+        return offset - newOffset
+    }
+
+    /**
+     * A fling at the end of a shared drag: it settles with it, unless it's at its tallest and the content
+     * flings on. [scrollVelocity] is the content's (positive scrolls it down).
+     */
+    fun takeFling(scrollVelocity: Float): Boolean {
+        if (!hasSharedDragMoved) return false
+
+        hasSharedDragMoved = false
+        val reachedTallest = readOffset() <= highestOffset()
+
+        if (reachedTallest && scrollVelocity > 0) {
+            settle(0f)
+            return false
+        }
+
+        release(-scrollVelocity)
+
+        return true
+    }
+
+    fun endSharedDrag() {
+        if (hasSharedDragMoved) {
+            hasSharedDragMoved = false
+            release(0f)
+        } else if (wasSettlingInterrupted) {
+            settle(0f) // the list took the whole drag: the sheet finishes settling
+        }
+    }
+
+    private fun highestOffset(): Float = detentOffsets().minOrNull() ?: 0f
+
     @SuppressLint("ClickableViewAccessibility")
     fun onTouchEvent(event: MotionEvent): Boolean {
         velocityTracker?.addMovement(event)
 
+        // Content no child takes: a drag once it's vertical; a tap does nothing.
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> sheet.translationY = (event.rawY - startY).coerceAtLeast(0f)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishDrag()
+            MotionEvent.ACTION_MOVE -> {
+                if (!isDragging) isDragging = isVertical(event)
+                if (!isDragging) return true
+
+                writeOffset((startOffset + event.rawY - startY).coerceAtLeast(highestOffset()))
+                (sheet.parent as? View)?.invalidate() // the scrim follows the sheet
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (isDragging) finishDrag() else endTap()
         }
 
         return true
+    }
+
+    private fun endTap() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+        if (wasSettlingInterrupted) settle(0f)
     }
 
     private fun finishDrag() {
@@ -195,11 +548,48 @@ class SheetDrag(
         velocityTracker = null
         isDragging = false
 
-        val isDismissing = sheet.translationY > sheet.height / 4f || velocity > sheet.dp(1000f)
+        release(velocity)
+    }
+
+    /** Let go with [velocity] (positive: down): it closes if far or fast enough, otherwise it settles. */
+    private fun release(velocity: Float) {
+        wasSettlingInterrupted = false
+
+        val offset = readOffset()
+        val lowestOffset = detentOffsets().maxOrNull() ?: 0f
+        val isBelowLowest = offset >= lowestOffset
+        val isDismissing = offset > lowestOffset + lowestVisibleHeight() / 4f ||
+            (isBelowLowest && velocity > sheet.dp(1000f))
 
         if (isDismissing) onDismiss()
-        if (!isDismissing || !canDismiss()) {
-            sheet.animate().translationY(0f).setDuration(250).setInterpolator(emphasizedInterpolator).start()
+        if (isDismissing && canDismiss()) return
+
+        settle(velocity, toLowest = isDismissing)
+    }
+
+    /** To the nearest detent; a fling carries on a little, to the next one. */
+    private fun settle(velocity: Float, toLowest: Boolean = false) {
+        wasSettlingInterrupted = false
+
+        val offsets = detentOffsets()
+        val offset = readOffset()
+        val lowestOffset = offsets.maxOrNull() ?: 0f
+
+        val projectedOffset = offset + velocity * 0.15f
+        val index = offsets.indices.minByOrNull { abs(offsets[it] - projectedOffset) } ?: 0
+        val targetOffset = if (toLowest) lowestOffset else offsets.getOrElse(index) { 0f }
+        val targetIndex = offsets.indexOf(targetOffset).coerceAtLeast(0)
+
+        cancelSettling()
+        settling = ValueAnimator.ofFloat(offset, targetOffset).apply {
+            duration = 250
+            interpolator = emphasizedInterpolator
+            addUpdateListener { animator ->
+                writeOffset(animator.animatedValue as Float)
+                (sheet.parent as? View)?.invalidate()
+            }
+            doOnEnd { if (settling === this) onDetentChange(targetIndex) }
+            start()
         }
     }
 
@@ -215,7 +605,7 @@ class SheetDrag(
 class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
     var onEvent: (eventName: String, payload: Any?) -> Unit = { _, _ -> }
 
-    private val dragHandle = View(context)
+    private val dragHandle = DragHandle(context)
     private val row = LinearLayout(context)
     private val navigationButton = IconButton(context).apply {
         setIcon(R.drawable.nativue_arrow_back)
@@ -257,7 +647,6 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
 
     init {
         orientation = VERTICAL
-        dragHandle.background = GradientDrawable().apply { cornerRadius = dp(2f).toFloat() }
         applyThemeColors()
         dragHandle.visibility = View.GONE
         addView(dragHandle, LayoutParams(dp(32f), dp(4f)).apply {
@@ -283,7 +672,6 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
 
     override fun applyThemeColors() {
         setBackgroundColor(ThemeColors.surface)
-        (dragHandle.background as GradientDrawable).setColor(ThemeColors.onSurfaceVariant and 0x66FFFFFF)
         listOf(title, largeTitle).forEach { it.setTextColor(ThemeColors.onSurface) }
         tintColor = tintColor // repaints the navigation button and the items
     }
@@ -413,6 +801,7 @@ class ScreenStackView(context: Context) : ContainerView(context) {
 
     override fun onViewAdded(child: View) {
         updateHeaders()
+        updateSheetGroups()
 
         val screen = child as? ScreenView ?: return
         val previous = screens.getOrNull(screens.size - 2) ?: return
@@ -423,12 +812,20 @@ class ScreenStackView(context: Context) : ContainerView(context) {
 
     /** Called instead of removeView for a screen: the top one slides out first. */
     fun removeScreen(screen: ScreenView) {
+        if (screen.sheetOwner === screen) screen.stopSheetSettling() // a screen pushed inside leaves it settling
+
+        if (screen.isLeavingWithSheet) return removeLeavingScreen(screen)
+        if (isLaidOut && screen.sheetGroup.size > 1 && screens.lastOrNull() in screen.sheetGroup) {
+            return slideSheetGroupOut(screen)
+        }
+
         val isTop = screens.lastOrNull() === screen
         val previous = screens.getOrNull(screens.size - 2)
 
         if (!isTop || previous == null || !isLaidOut) {
             removeView(screen)
             updateHeaders()
+            updateSheetGroups()
             showTopScreens()
             return
         }
@@ -436,12 +833,62 @@ class ScreenStackView(context: Context) : ContainerView(context) {
         startViewTransition(screen)
         removeView(screen)
         updateHeaders()
+        updateSheetGroups()
         previous.visibility = View.VISIBLE
 
         animateTransition(screen, entering = false, previous) {
             endViewTransition(screen)
             showTopScreens()
         }
+    }
+
+    /**
+     * A sheet leaving with screens pushed inside it (JS removes it first): the group slides down as one,
+     * and its screens, removed next, stay drawn until it's out.
+     */
+    private fun slideSheetGroupOut(sheet: ScreenView) {
+        val group = sheet.sheetGroup
+        val covered = screens.getOrNull(screens.indexOf(sheet) - 1)
+
+        group.forEach { screen ->
+            screen.isLeavingWithSheet = true
+            startViewTransition(screen)
+        }
+        removeLeavingScreen(sheet)
+        covered?.visibility = View.VISIBLE
+
+        val startOffsets = group.map { screen -> screen.translationY }
+
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = TRANSITION_DURATION_MS
+            interpolator = emphasizedInterpolator
+            addUpdateListener { animator ->
+                val progress = animator.animatedValue as Float
+
+                group.forEachIndexed { index, screen ->
+                    screen.translationY = startOffsets[index] + (height - startOffsets[index]) * progress
+                }
+                invalidate() // the scrim follows the sheet
+            }
+            doOnEnd {
+                group.forEach(::endViewTransition)
+                // Screens JS kept (only the sheet left, say) come back on their own.
+                group.filter { screen -> screen.parent === this@ScreenStackView }.forEach { screen ->
+                    screen.isLeavingWithSheet = false
+                    screen.translationY = 0f
+                }
+                updateHeaders()
+                updateSheetGroups()
+                showTopScreens()
+            }
+            start()
+        }
+    }
+
+    private fun removeLeavingScreen(screen: ScreenView) {
+        removeView(screen)
+        updateHeaders()
+        updateSheetGroups()
     }
 
     private fun slideIn(screen: ScreenView, previous: ScreenView) {
@@ -477,17 +924,53 @@ class ScreenStackView(context: Context) : ContainerView(context) {
         }
     }
 
+    // Above a sheet, the dimmed screen it covers takes no touch: a tap there closes the sheet, as on iOS.
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = isAboveTopSheet(event)
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val sheet = screens.lastOrNull()?.sheetOwner ?: return false
+
+        if (event.actionMasked == MotionEvent.ACTION_UP && isAboveTopSheet(event)) sheet.onEvent("dismissed", null)
+
+        return true
+    }
+
+    private fun isAboveTopSheet(event: MotionEvent): Boolean {
+        val sheet = screens.lastOrNull()?.sheetOwner ?: return false
+
+        return event.y < sheet.top + sheet.translationY
+    }
+
     /** The top screen and, under a sheet, the screen it covers show; the rest hide. */
     private fun showTopScreens() {
         val screens = screens
         val topIndex = screens.lastIndex
-        val coveredIndex = if (screens.lastOrNull()?.isSheet == true) topIndex - 1 else topIndex
+        // Under a sheet, or a screen pushed inside one, the screen the sheet covers shows.
+        val sheet = screens.lastOrNull()?.sheetOwner
+        val coveredIndex = if (sheet != null) screens.indexOf(sheet) - 1 else topIndex
 
         screens.forEachIndexed { index, screen ->
             screen.visibility = if (index >= coveredIndex) View.VISIBLE else View.INVISIBLE
             screen.translationX = 0f
-            if (index != topIndex || !screen.isModal) screen.translationY = 0f
+            // A sheet's screens: where its drag or settle put them.
+            if (screen.sheetOwner == null && (index != topIndex || !screen.isModal)) screen.translationY = 0f
         }
+    }
+
+    /** Screens pushed after a sheet open inside it: they share its detent, position and drag. */
+    fun updateSheetGroups() {
+        val screens = screens
+        val groups = mutableMapOf<ScreenView, MutableList<ScreenView>>()
+        var sheet: ScreenView? = null
+
+        for (screen in screens) {
+            if (screen.isLeavingWithSheet) continue
+            if (screen.isModal) sheet = screen.takeIf { it.isSheet }
+            screen.sheetOwner = sheet
+            sheet?.let { groups.getOrPut(it) { mutableListOf() }.add(screen) }
+        }
+        screens.forEach { screen -> screen.sheetGroup = groups[screen].orEmpty() }
     }
 
     /** A back arrow on screens pushed inside a group; a close icon on a full screen modal. */
@@ -505,8 +988,7 @@ class ScreenStackView(context: Context) : ContainerView(context) {
     /** A sheet dims what's under it, more as it comes in. */
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         if (child is ScreenView && child.isSheet && child.visibility == View.VISIBLE && height > 0) {
-            val progress = 1 - (child.translationY / height).coerceIn(0f, 1f)
-            canvas.drawColor(((SCRIM ushr 24) * progress).toInt() shl 24)
+            canvas.drawColor(((SCRIM ushr 24) * child.sheetPresence).toInt() shl 24)
         }
 
         return super.drawChild(canvas, child, drawingTime)

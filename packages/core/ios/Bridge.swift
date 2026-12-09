@@ -1032,6 +1032,10 @@ final class Bridge {
         case "stackPresentation":
             screenController(id)?.stackPresentation = value as? String ?? "push"
 
+        case "sheetDetents":
+            let detents = (value as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
+            screenController(id)?.sheetDetents = detents.isEmpty ? [1] : detents
+
         case "headerShown":
             screenController(id)?.headerShown = isTruthyAttribute(value)
 

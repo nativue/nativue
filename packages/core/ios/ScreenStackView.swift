@@ -203,6 +203,7 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         modalNavigationController.modalPresentationStyle =
             Self.modalPresentationStyles[group[0].stackPresentation] ?? .automatic
         modalNavigationController.presentationController?.delegate = self
+        group[0].applySheetDetents()
         modalNavigationControllers.append(modalNavigationController)
 
         changePresentation { completion in

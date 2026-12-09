@@ -82,6 +82,11 @@ export interface ScreenOptions {
   headerLeft?: HeaderItem[]
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
   /**
+   * A formSheet's heights, as fractions of its full height (0.5 for half): it opens at the smallest and is
+   * dragged between them. [1] by default.
+   */
+  sheetDetents?: number[]
+  /**
    * iOS: swiping back from this screen (from the edge, and from the content on iOS 26+), and swiping its
    * modal down; true by default. Android's system back always goes back.
    */
@@ -854,11 +859,13 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
   return {
     title: screenTitle(entry, options),
     // A nested layout brings its own headers; a custom header replaces the native one.
-    headerShown: !options.header && (options.headerShown ?? entry.node.type === 'page'),
+    headerShown: !options.header && isHeaderShown(entry, options),
+    hasCustomHeader: Boolean(options.header) && isHeaderShown(entry, options),
     headerLargeTitle: options.headerLargeTitle ?? false,
     stackPresentation:
       !options.presentation || options.presentation === 'card' ? 'push' : options.presentation,
     headerBackTitle: options.headerBackTitle,
+    sheetDetents: validSheetDetents(options.sheetDetents),
     gestureEnabled: options.gestureEnabled ?? true,
     headerTintColor: optionalColor(options.headerTintColor),
     headerRightItems: headerItems(options.headerRight),
@@ -866,6 +873,20 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
     onDismissed,
     onHeaderItemPress: pressHeaderItem,
   }
+}
+
+// Fractions in (0, 1], once each; [1] when none is left.
+function validSheetDetents(fractions: number[] = []): number[] {
+  const validFractions = [...new Set(fractions.map((fraction) => Math.min(fraction, 1)))].filter(
+    (fraction) => fraction > 0,
+  )
+
+  return validFractions.length > 0 ? validFractions : [1]
+}
+
+// A page shows a header unless its options hide it; a nested layout brings its own.
+function isHeaderShown(entry: Entry, options: ScreenOptions): boolean {
+  return options.headerShown ?? entry.node.type === 'page'
 }
 
 // A nested layout's name ('(tabs)') would show in the root bar while it fades out on a swipe back.
@@ -921,8 +942,7 @@ const ContentBelowHeader = defineComponent({
 // The screen's content, under its custom header when its options have one. Always in the same
 // wrapper, so a header the page sets on mount, or one shown later, doesn't remount the page.
 function contentWithHeader(entry: Entry, options: ScreenOptions, canGoBack: boolean): VNode {
-  const isHeaderShown = options.headerShown ?? entry.node.type === 'page'
-  const header = isHeaderShown && options.header ? toRaw(options.header) : null
+  const header = isHeaderShown(entry, options) && options.header ? toRaw(options.header) : null
   const headerProps: HeaderProps = {
     title: screenTitle(entry, options),
     options,
