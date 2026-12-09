@@ -57,6 +57,8 @@ const authenticationOptions = []
 const mapCalls = []
 // What <StatusBar> and Linking.openURL asked native for.
 const statusBarCalls = []
+// The tab bars whose selected tab a custom bar tapped again.
+const reselectedTabBarIds = []
 const openedURLs = []
 // The watches @nativue/location started and stopped, as [name, watchId, options?].
 const locationCalls = []
@@ -316,6 +318,7 @@ globalThis.__native = {
   platform: () => 'ios',
   platformVersion: () => '18.2',
   setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
+  reselectTab: (id) => reselectedTabBarIds.push(id),
   keepSplashScreen: () => {},
   openURL: (callId, url) => {
     openedURLs.push(url)
@@ -986,6 +989,39 @@ assert.equal(rootScreenIds().length, 1)
 globalThis.__dispatch(navigationId, 'dismissed') // back button: native pops it and reports it
 await settle()
 assert.deepEqual(exploreScreenIds().map(titleOf), ['Explore', 'Lists'])
+
+// A <Tabs> with a #tabBar slot hides the native bar and draws the slot's, which switches the tabs.
+globalThis.__openURL('nativue://custom-tabs')
+await settle()
+const customTabsId = topRootScreenId()
+const customTabBarId = descendantOfType(customTabsId, 'TabBar')
+const customTabTitles = () =>
+  childScreenIds(customTabBarId).map((id) => titleOf(descendantOfType(id, 'Screen')))
+assert.equal(viewsById[customTabBarId].props.tabBarHidden, true)
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox'])
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 0)
+assert.equal(
+  viewsById[pressableContaining('Home', customTabsId)].props.accessibility.selected,
+  true,
+)
+
+press(pressableContaining('Inbox', customTabsId))
+await settle()
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 1)
+assert.equal(
+  viewsById[pressableContaining('Inbox', customTabsId)].props.accessibility.selected,
+  true,
+)
+
+// Tapped again on the custom bar, the open tab asks the native tab bar to reselect it: back to its
+// first screen, or its list to the top.
+press(pressableContaining('Inbox', customTabsId))
+await settle()
+assert.deepEqual(reselectedTabBarIds, [customTabBarId])
+
+globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
+await settle()
+assert.equal(rootScreenIds().length, 1)
 
 // ---------- Gestures and Animated (native driver) ----------
 

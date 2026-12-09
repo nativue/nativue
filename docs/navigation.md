@@ -109,6 +109,66 @@ An icon, in `tabBarIcon` or a header button's `icon`, is one of:
 
 The bar tints them with its colors: only their shape counts.
 
+### Your own tab bar
+
+The `#tabBar` slot of `<Tabs>` replaces the platform's bar (iOS 26's floating glass one included)
+with the views you draw. The tabs stay native: each keeps its own history and stays mounted.
+
+```vue
+<script setup lang="ts">
+import { useSafeAreaInsets } from 'vue'
+import { Tabs } from '@nativue/core/router'
+import { HouseIcon, InboxIcon } from '@nativue/icons/lucide'
+
+const insets = useSafeAreaInsets()
+</script>
+
+<template>
+  <Tabs>
+    <Tabs.Screen name="index" :options="{ title: 'Home', tabBarIcon: HouseIcon }" />
+    <Tabs.Screen name="inbox" :options="{ title: 'Inbox', tabBarIcon: InboxIcon }" />
+
+    <template #tabBar="{ tabs, select }">
+      <View :style="{ flexDirection: 'row', paddingBottom: insets.bottom }">
+        <Pressable
+          v-for="(tab, index) in tabs"
+          :key="tab.name"
+          :aria-selected="tab.focused"
+          :style="{ flex: 1, alignItems: 'center', paddingVertical: 10 }"
+          @press="select(index)"
+        >
+          <component :is="tab.options.tabBarIcon" :color="tab.focused ? '#0e9f84' : '#6e6e73'" />
+          <Text>{{ tab.label }}</Text>
+        </Pressable>
+      </View>
+    </template>
+  </Tabs>
+</template>
+```
+
+The slot gets `tabs`, in the bar's order, each with its `name`, `label`, `options` (all of the tab's
+options, `tabBarIcon` and `tabBarBadge` included) and whether it's `focused`; `activeIndex`; and
+`select(index)`, which switches to a tab. On the one already open, it does what the platform's bar
+does: back to its first screen, or its list scrolled to the top.
+`<component :is="tab.options.tabBarIcon">` draws icon components, like `@nativue/icons`' ones; an SF
+Symbol's name or an image needs its own view.
+The bar sits below the screens, so it pads itself with `useSafeAreaInsets().bottom`.
+
+A bar of its own file takes those as its props, through the `tab-bar` prop instead of the slot:
+
+```vue
+<!-- components/MyTabBar.vue -->
+<script setup lang="ts">
+import type { TabBarSlotProps } from '@nativue/core/router'
+
+defineProps<TabBarSlotProps>()
+</script>
+```
+
+```vue
+<Tabs :tab-bar="MyTabBar">…</Tabs>
+```
+
 ### Header buttons
 
 ```ts

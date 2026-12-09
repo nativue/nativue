@@ -78,6 +78,15 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
         tabBar.scrollEdgeAppearance = appearance
     }
 
+    /// For a bar JS draws instead: the screens then reach the bottom of this view.
+    func setTabBarHidden(_ hidden: Bool) {
+        if #available(iOS 18, *) {
+            tabBarController.isTabBarHidden = hidden
+        } else {
+            tabBar.isHidden = hidden
+        }
+    }
+
     func select(index: Int) {
         selectedIndex = index
         scheduleSync()
@@ -116,10 +125,23 @@ final class TabBarView: UIView, ScreenContainer, UITabBarControllerDelegate {
         return true
     }
 
-    private func hasScreensToPop(_ viewController: UIViewController) -> Bool {
-        let stack = viewController.children.lazy.compactMap { $0 as? UINavigationController }.first
+    /// The selected tab tapped again on a bar JS draws: what tapping it again on the native bar does.
+    func reselect() {
+        guard let selected = tabBarController.selectedViewController else { return }
 
-        return (stack?.viewControllers.count ?? 0) > 1
+        if hasScreensToPop(selected) {
+            navigationStack(in: selected)?.popToRootViewController(animated: true)
+        } else {
+            firstScrollView(in: selected.view)?.scrollToTop()
+        }
+    }
+
+    private func hasScreensToPop(_ viewController: UIViewController) -> Bool {
+        (navigationStack(in: viewController)?.viewControllers.count ?? 0) > 1
+    }
+
+    private func navigationStack(in viewController: UIViewController) -> UINavigationController? {
+        viewController.children.lazy.compactMap { $0 as? UINavigationController }.first
     }
 
     /// Breadth-first, so the list of the screen wins over one nested deeper.

@@ -173,6 +173,7 @@ export interface NativeModule {
   setTimer(timerId: number, delay: number): void
   dismissKeyboard(): void
   setInputFocused(id: number, focused: boolean): void
+  reselectTab(id: number): void
   configureNextLayoutAnimation(config: LayoutAnimationConfig): void
 
   createAnimatedNode(id: number, config: object): void

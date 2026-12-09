@@ -466,6 +466,11 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         }
         put("setTimer") { arguments -> setTimer(int(arguments[0]), int(arguments[1])) }
         put("dismissKeyboard") { _ -> enqueue(::dismissKeyboard) }
+        put("reselectTab") { arguments ->
+            val id = int(arguments[0])
+
+            enqueue { (nodesById[id]?.view as? TabBarView)?.reselect() }
+        }
         put("setInputFocused") { arguments ->
             val id = int(arguments[0])
             val focused = arguments[1] == true
@@ -985,6 +990,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             "inactiveTintColor" -> (view as? TabBarView)?.inactiveTintColor = androidColor(value)
 
             "barBackgroundColor" -> (view as? TabBarView)?.barBackgroundColor = androidColor(value)
+
+            "tabBarHidden" -> (view as? TabBarView)?.barHidden = isTruthyAttribute(value)
 
             "visible" -> modalHostsByNodeId[id]?.setVisible(isTruthyAttribute(value))
 
