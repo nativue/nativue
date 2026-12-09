@@ -1028,6 +1028,46 @@ press(pressableContaining('Dismiss', topRootScreenId()))
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// <Stack.Protected :guard>: Account can't open while signed out (a deep link neither), Sign in can, and
+// each screen leaves when its guard turns falsy (the session is null when signed out).
+press(buttonTitled('Open the account', navigationId))
+await settle()
+globalThis.__openURL('nativue://account')
+await settle()
+assert.equal(rootScreenIds().length, 1)
+press(buttonTitled('Sign in', navigationId))
+await settle()
+assert.equal(titleOf(topRootScreenId()), 'Sign in')
+press(pressableContaining('Sign in', topRootScreenId()))
+await settle()
+assert.equal(rootScreenIds().length, 1)
+assert.ok(renderedTexts(navigationId).includes('Signed in as Ana'))
+press(buttonTitled('Open the account', navigationId))
+await settle()
+assert.equal(titleOf(topRootScreenId()), 'Account')
+press(pressableContaining('Sign out', topRootScreenId()))
+await settle()
+assert.equal(rootScreenIds().length, 1)
+
+// Signing in and opening the account in the same tick: the guard is read when navigating, not from the
+// last render. Sign in leaves, the account stays.
+press(buttonTitled('Sign in', navigationId))
+await settle()
+press(buttonTitled('Sign in and open the account', topRootScreenId()))
+await settle()
+await settle()
+assert.deepEqual(rootScreenIds().slice(1).map(titleOf), ['Account'])
+press(pressableContaining('Sign out', topRootScreenId()))
+await settle()
+assert.equal(rootScreenIds().length, 1)
+
+// <Redirect>: an old path goes on to where its content is now, without a screen for it left behind.
+press(buttonTitled('Open an old link', navigationId))
+await settle()
+await settle()
+assert.equal(rootScreenIds().length, 1)
+assert.equal(topExploreScreenId(), navigationId)
+
 globalThis.__dispatch(navigationId, 'dismissed') // back button: native pops it and reports it
 await settle()
 assert.deepEqual(exploreScreenIds().map(titleOf), ['Explore', 'Lists'])
@@ -1060,6 +1100,23 @@ assert.equal(
 press(pressableContaining('Inbox', customTabsId))
 await settle()
 assert.deepEqual(reselectedTabBarIds, [customTabBarId])
+
+// <Tabs.Protected>: the Account tab is in the bar only while signed in, and signing out from it opens
+// the first tab shown.
+assert.ok(!renderedTexts(customTabsId).includes('Account'))
+press(pressableContaining('Home', customTabsId))
+await settle()
+press(buttonTitled('Sign in', customTabsId))
+await settle()
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox', 'Account'])
+press(pressableContaining('Account', customTabsId))
+await settle()
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 2)
+press(pressableContaining('Sign out', customTabsId))
+await settle()
+await settle()
+assert.deepEqual(customTabTitles(), ['Home', 'Inbox'])
+assert.equal(viewsById[customTabBarId].props.selectedIndex, 0)
 
 globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
 
@@ -1164,6 +1221,25 @@ globalThis.__dispatch(descendantOfType(drawerItemScreenId(), 'Switch'), 'valuech
 await settle()
 assert.equal(viewsById[drawerPanelId].style.backgroundColor, processColor('transparent'))
 assert.ok(renderedTexts(drawerPanelId).includes('nativue'))
+
+// <Drawer.Protected>: the Admin item shows only while signed in, a link to it does nothing until then,
+// and signing out from it opens the first item shown.
+assert.ok(!renderedTexts(drawerPanelId).includes('Admin'))
+globalThis.__openURL('nativue://drawer/admin')
+await settle()
+await settle()
+assert.equal(titleOf(drawerItemScreenId()), 'Settings')
+press(buttonTitled('Sign in', drawerItemScreenId()))
+await settle()
+assert.ok(renderedTexts(drawerPanelId).includes('Admin'))
+press(pressableContaining('Admin', drawerPanelId))
+await settle()
+assert.equal(titleOf(drawerItemScreenId()), 'Admin')
+press(pressableContaining('Sign out', drawerItemScreenId()))
+await settle()
+await settle()
+assert.equal(titleOf(drawerItemScreenId()), 'Inbox')
+assert.ok(!renderedTexts(drawerPanelId).includes('Admin'))
 press(pressableContaining('Inbox', drawerPanelId))
 await settle()
 assert.equal(titleOf(drawerItemScreenId()), 'Inbox')

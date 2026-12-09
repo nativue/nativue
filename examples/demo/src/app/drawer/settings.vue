@@ -2,6 +2,7 @@
 import Page from '@/components/Page.vue'
 import Section from '@/components/Section.vue'
 import { isDrawerFloating } from '@/lib/drawer'
+import { session } from '@/lib/session'
 </script>
 
 <template>
@@ -16,6 +17,11 @@ import { isDrawerFloating } from '@/lib/drawer'
         <Text>Floating panel</Text>
         <Switch v-model="isDrawerFloating" />
       </View>
+    </Section>
+
+    <Section title="Session" footer="The Admin item shows only while signed in.">
+      <Button v-if="session" title="Sign out" @press="session = null" />
+      <Button v-else title="Sign in" @press="session = { name: 'Ana' }" />
     </Section>
   </Page>
 </template>
