@@ -22,6 +22,8 @@ import {
   shallowRef,
   onMounted,
   toRaw,
+  toValue,
+  type MaybeRefOrGetter,
   unref,
   watch,
   watchEffect,
@@ -151,6 +153,18 @@ interface Entry {
   pageOptions: ScreenOptions
   navigator: Navigator | null
   pendingRoutes: PendingRoute[]
+  removalGuard?: RemovalGuard
+}
+
+/** usePreventRemove's: while `isPrevented()`, leaving the screen calls `onPrevented` instead. */
+interface RemovalGuard {
+  isPrevented: () => boolean
+  onPrevented: (event: PreventedRemoveEvent) => void
+}
+
+/** What usePreventRemove's callback gets: `leave()` goes on and leaves the screen. */
+export interface PreventedRemoveEvent {
+  leave: () => void
 }
 
 interface Navigator {
@@ -164,7 +178,10 @@ interface Navigator {
 
 interface StackNavigator extends Navigator {
   entries: Entry[]
-  remove(entry: Entry): void
+  /** Takes the entry and those above it off, asking a screen that prevents its removal first. */
+  removeFrom(entry: Entry): void
+  /** For a screen native already took away, or one a <Redirect> replaces: no asking. */
+  forceRemove(entry: Entry): void
 }
 
 interface TabsNavigator extends Navigator {
@@ -460,8 +477,70 @@ function openPendingRoutes(layoutEntry: Entry, navigator: Navigator) {
   layoutEntry.pendingRoutes = []
 }
 
+// The screen that prevents its removal among those leaving, the topmost first, nested navigators' included:
+// a modal that's a stack whose form is on its first screen asks too.
+function findGuardedEntry(leavingEntries: Entry[]): Entry | undefined {
+  for (const entry of [...leavingEntries].reverse()) {
+    const nested = entry.navigator
+    const nestedEntries =
+      nested &&
+      ('tabs' in nested ? (nested as TabsNavigator).tabs : (nested as StackNavigator).entries)
+    const nestedGuardedEntry = nestedEntries && findGuardedEntry(nestedEntries)
+
+    if (nestedGuardedEntry) return nestedGuardedEntry
+    if (entry.removalGuard?.isPrevented()) return entry
+  }
+
+  return undefined
+}
+
 function createStackNavigator(layoutEntry: Entry): StackNavigator {
   const entries = shallowReactive<Entry[]>([])
+
+  function removeEntries(leavingEntries: Entry[]) {
+    const remainingEntries = entries.filter((entry) => !leavingEntries.includes(entry))
+
+    entries.splice(0, entries.length, ...remainingEntries)
+  }
+
+  // Screens leave through here: a screen that prevents its removal (usePreventRemove) is asked first, and
+  // its leave() goes on, once. The screens leaving are taken by identity: by the time leave() runs (after
+  // an alert, a save), others may have opened or left.
+  function leave(
+    leavingEntries: Entry[],
+    perform: () => void = () => removeEntries(leavingEntries),
+  ) {
+    const guardedEntry = findGuardedEntry(leavingEntries)
+
+    if (!guardedEntry) return perform()
+
+    let hasLeft = false
+
+    guardedEntry.removalGuard!.onPrevented({
+      leave: () => {
+        if (hasLeft) return
+
+        hasLeft = true
+        perform()
+      },
+    })
+  }
+
+  // Back to `entry`, then on into its navigator when the route goes deeper.
+  function goBackTo(entry: Entry, rest: RouteNode[], target: Target, mode: NavigationMode) {
+    const leavingEntries = entries.slice(entries.indexOf(entry) + 1)
+
+    leave(leavingEntries, () => {
+      removeEntries(leavingEntries)
+      if (rest.length > 0 && entries.includes(entry)) openBelow(entry, rest, target, mode)
+    })
+  }
+
+  function findOpenEntry(node: RouteNode, rest: RouteNode[], target: Target): Entry | undefined {
+    return entries.findLast(
+      (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
+    )
+  }
 
   const navigator: StackNavigator = {
     entries,
@@ -473,16 +552,9 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
       if (navigator.isAllowed?.(node) === false) return
 
       if (mode === 'navigate') {
-        const index = entries.findLastIndex(
-          (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
-        )
+        const openEntry = findOpenEntry(node, rest, target)
 
-        if (index !== -1) {
-          entries.splice(index + 1)
-          if (rest.length > 0) openBelow(entries[index], rest, target, mode)
-
-          return
-        }
+        if (openEntry) return goBackTo(openEntry, rest, target, mode)
       }
 
       const top = entries.at(-1)
@@ -490,24 +562,18 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
 
       // Replacing the top screen with a route already below it goes back to that one, and replaces on in
       // the navigator below it.
-      if (mode === 'replace' && entries.length > 1) {
-        entries.pop()
+      if (mode === 'replace' && top) {
+        return leave([top], () => {
+          removeEntries([top])
 
-        const index = entries.findLastIndex(
-          (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
-        )
+          const openEntry = findOpenEntry(node, rest, target)
 
-        if (index === -1) return void entries.push(createEntry(node, rest, target))
-
-        entries.splice(index + 1)
-        if (rest.length > 0) openBelow(entries[index], rest, target, mode)
-
-        return
+          if (openEntry) goBackTo(openEntry, rest, target, mode)
+          else entries.push(createEntry(node, rest, target))
+        })
       }
 
-      const entry = createEntry(node, rest, target)
-      if (mode === 'replace' && entries.length > 0) entries.splice(entries.length - 1, 1, entry)
-      else entries.push(entry)
+      entries.push(createEntry(node, rest, target))
     },
 
     // The deepest stack goes back first, like the back button of nested navigators.
@@ -515,7 +581,7 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
       if (entries.at(-1)?.navigator?.back()) return true
       if (entries.length <= 1) return false
 
-      entries.pop()
+      leave([entries.at(-1)!])
 
       return true
     },
@@ -524,13 +590,18 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
       return Boolean(entries.at(-1)?.navigator?.canGoBack()) || entries.length > 1
     },
 
-    remove(entry) {
+    removeFrom(entry) {
       const index = entries.indexOf(entry)
-      if (index !== -1) entries.splice(index, 1)
+
+      if (index !== -1) leave(entries.slice(index))
+    },
+
+    forceRemove(entry) {
+      removeEntries([entry])
     },
 
     dismissAll() {
-      entries.splice(1)
+      leave(entries.slice(1))
     },
   }
 
@@ -690,6 +761,25 @@ export function useFocusEffect(effect: () => void | (() => void)) {
     { immediate: true },
   )
   onUnmounted(runCleanup)
+}
+
+// In a page: while `isPrevented` holds, leaving the page (going back, the header's back button, a swipe,
+// Android's back, a navigation that takes it off its stack) calls `onPrevented` instead, as for unsaved
+// changes. Its `leave()` goes on.
+export function usePreventRemove(
+  isPrevented: MaybeRefOrGetter<boolean>,
+  onPrevented: (event: PreventedRemoveEvent) => void,
+) {
+  const entry = injectPageEntry('usePreventRemove')
+  const removalGuard: RemovalGuard = {
+    isPrevented: () => Boolean(toValue(isPrevented)),
+    onPrevented,
+  }
+
+  entry.removalGuard = removalGuard
+  onUnmounted(() => {
+    if (entry.removalGuard === removalGuard) entry.removalGuard = undefined
+  })
 }
 
 // In a <Drawer>'s screens: the nearest drawer, or the one with that id above it (<Drawer id="main">).
@@ -1020,7 +1110,15 @@ const StackScreen = defineComponent({
       return h(
         'Screen',
         {
-          ...nativeScreenProps(entry, options, () => navigator.remove(entry)),
+          // On iOS, a screen native reports dismissed is gone already (a swipe, the back button): JS
+          // follows. On Android, native asks (back, the header's back button, a sheet's drag).
+          ...nativeScreenProps(entry, options, () =>
+            Platform.OS === 'ios' ? navigator.forceRemove(entry) : navigator.removeFrom(entry),
+          ),
+          // Native keeps the screen (no back button pop, no swipe) and asks: leaving goes through the
+          // guard, from this screen up (a modal's swipe down reports its first screen).
+          preventsRemove: Boolean(findGuardedEntry([entry])),
+          onRemovePrevented: () => navigator.removeFrom(entry),
           onSafeAreaInsetsChange,
         },
         [contentWithHeader(entry, options, navigator.entries.indexOf(entry) > 0)],
@@ -1684,7 +1782,7 @@ export const Redirect = defineComponent({
       const isAboveAnother =
         stackScreen && stackScreen.navigator.entries.indexOf(stackScreen.entry) > 0
 
-      if (isAboveAnother) stackScreen.navigator.remove(stackScreen.entry)
+      if (isAboveAnother) stackScreen.navigator.forceRemove(stackScreen.entry)
       router.navigate(props.href)
     }
 

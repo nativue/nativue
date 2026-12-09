@@ -99,7 +99,10 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
             header.setPadding(0, value, 0, 0)
         }
 
-    private val sheetDrag = SheetDrag(this) { onEvent("dismissed", null) }
+    /** usePreventRemove: a sheet dragged down goes back up, and JS, told as for any dismissal, asks. */
+    var preventsRemove = false
+
+    private val sheetDrag = SheetDrag(this, canDismiss = { !preventsRemove }) { onEvent("dismissed", null) }
 
     init {
         applyThemeColors()
@@ -143,7 +146,11 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
 }
 
 /** Drags a sheet down from its top area; far or fast enough dismisses it, otherwise it settles back. */
-class SheetDrag(private val sheet: View, private val onDismiss: () -> Unit) {
+class SheetDrag(
+    private val sheet: View,
+    private val canDismiss: () -> Boolean = { true },
+    private val onDismiss: () -> Unit,
+) {
     private val touchSlop = ViewConfiguration.get(sheet.context).scaledTouchSlop
     private var startY = 0f
     private var isDragging = false
@@ -188,8 +195,12 @@ class SheetDrag(private val sheet: View, private val onDismiss: () -> Unit) {
         velocityTracker = null
         isDragging = false
 
-        if (sheet.translationY > sheet.height / 4f || velocity > sheet.dp(1000f)) onDismiss()
-        else sheet.animate().translationY(0f).setDuration(250).setInterpolator(emphasizedInterpolator).start()
+        val isDismissing = sheet.translationY > sheet.height / 4f || velocity > sheet.dp(1000f)
+
+        if (isDismissing) onDismiss()
+        if (!isDismissing || !canDismiss()) {
+            sheet.animate().translationY(0f).setDuration(250).setInterpolator(emphasizedInterpolator).start()
+        }
     }
 
     private fun View.offsetOnScreenY(): Float {

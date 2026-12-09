@@ -47,7 +47,7 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         "fullScreenModal": .fullScreen,
     ]
 
-    private let navigationController = UINavigationController()
+    private let navigationController = ScreenNavigationController()
     private var modalNavigationControllers: [UINavigationController] = []
     private var screens: [ScreenController] = []
     private var isSyncScheduled = false
@@ -195,11 +195,11 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         // syncs again once it's back.
         guard presenter.view.window != nil else { return }
 
-        let modalNavigationController = UINavigationController()
+        let modalNavigationController = ScreenNavigationController()
 
         configure(modalNavigationController)
         modalNavigationController.setViewControllers(group, animated: false)
-        modalNavigationController.isModalInPresentation = !(group.last?.gestureEnabled ?? true)
+        modalNavigationController.isModalInPresentation = Self.isModalLocked(group)
         modalNavigationController.modalPresentationStyle =
             Self.modalPresentationStyles[group[0].stackPresentation] ?? .automatic
         modalNavigationController.presentationController?.delegate = self
@@ -232,7 +232,29 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         dismissedScreens.forEach { $0.onEvent?("dismissed", nil) }
     }
 
+    /// A modal's swipe down follows its top screen's gestureEnabled, and stops for any of its screens that
+    /// prevents its removal: the swipe would take them all.
+    private static func isModalLocked(_ group: [ScreenController]) -> Bool {
+        !(group.last?.gestureEnabled ?? true) || group.contains(where: \.preventsRemove)
+    }
+
+    func updateModalLocks() {
+        for controller in navigationControllers {
+            controller.isModalInPresentation = Self.isModalLocked(controller.viewControllers.compactMap { $0 as? ScreenController })
+        }
+    }
+
     // MARK: - UIAdaptivePresentationControllerDelegate
+
+    /// A swipe down on a modal locked by a screen that prevents its removal.
+    func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+        guard let group = presentationController.presentedViewController as? UINavigationController else { return }
+
+        // The swipe would take the whole group: JS leaves from its first screen, asking the guarded one.
+        let firstScreen = group.viewControllers.first as? ScreenController
+
+        firstScreen?.onEvent?("removeprevented", nil)
+    }
 
     /// A sheet swiped down took its group, and any modal above it, with it.
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
@@ -255,8 +277,9 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         let screen = viewController as? ScreenController
         let hidesHeader = !(screen?.headerShown ?? true)
 
-        // A modal's swipe down follows its top screen.
-        navigationController.isModalInPresentation = !(screen?.gestureEnabled ?? true)
+        navigationController.isModalInPresentation = Self.isModalLocked(
+            navigationController.viewControllers.compactMap { $0 as? ScreenController }
+        )
 
         // Touching the bar during an interactive pop (edge swipe) commits its transition at once, so the
         // previous screen's large title would jump in as soon as the swipe starts: only change what changes.
@@ -340,6 +363,32 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
     }
 }
 
+/// The back button asks the screen on top before popping it: one that prevents its removal stays, and
+/// reports "removeprevented" for JS to ask. Any other pops as UIKit pops it.
+private final class ScreenNavigationController: UINavigationController {
+    private typealias ShouldPop = @convention(c) (AnyObject, Selector, UINavigationBar, UINavigationItem) -> Bool
+
+    @objc func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
+        if let screen = topViewController as? ScreenController, screen.navigationItem === item, screen.preventsRemove {
+            screen.onEvent?("removeprevented", nil)
+
+            return false
+        }
+
+        return popsAsUIKit(navigationBar, item)
+    }
+
+    /// UINavigationController's own answer, which also pops: this subclass only answers first.
+    private func popsAsUIKit(_ navigationBar: UINavigationBar, _ item: UINavigationItem) -> Bool {
+        let selector = #selector(navigationBar(_:shouldPop:))
+        guard UINavigationController.instancesRespond(to: selector),
+              let implementation = class_getMethodImplementation(UINavigationController.self, selector)
+        else { return true }
+
+        return unsafeBitCast(implementation, to: ShouldPop.self)(self, selector, navigationBar, item)
+    }
+}
+
 /// The swipes back: from the left edge, and on iOS 26+ from anywhere on the content. UIKit's own delegate
 /// refuses both once the bar is hidden (headerShown: false), so this one replaces it: they go back whenever
 /// there's a screen to go back to, unless the top one turned them off (gestureEnabled) or a nested stack can
@@ -368,7 +417,7 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
 
         let topScreen = navigationController.topViewController as? ScreenController
 
-        return topScreen?.gestureEnabled != false && topScreen.map(hasNestedStackThatCanGoBack) != true
+        return topScreen?.allowsSwipeAway != false && topScreen.map(hasNestedStackThatCanGoBack) != true
     }
 
     func gestureRecognizer(

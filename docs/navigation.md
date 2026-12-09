@@ -361,6 +361,38 @@ Signing in then swaps the screens: `sign-in` leaves and `(app)` opens, with no n
 or a screen that needs something first. The first screen of a stack or a tab stays under it, as nothing
 can take its place.
 
+## Unsaved changes
+
+`usePreventRemove(isPrevented, onPrevented)` in a screen keeps it from closing while `isPrevented`
+(a ref, a computed or a getter) is true. Whichever way the user or the code tries to leave, it calls
+`onPrevented` instead, and the screen stays until it calls `leave()`:
+
+- the header's back button, the swipe back and a modal's swipe down (iOS);
+- Android's back, the header's back button and a sheet's drag down;
+- `router.back()`, and a `navigate`, `replace` or `dismissAll()` that would take it off its stack.
+
+```vue
+<script setup lang="ts">
+import { Alert, computed, ref } from 'vue'
+import { usePreventRemove } from '@nativue/core/router'
+
+const note = ref('')
+const savedNote = ref('')
+const hasUnsavedChanges = computed(() => note.value !== savedNote.value)
+
+usePreventRemove(hasUnsavedChanges, ({ leave }) => {
+  Alert.alert('Discard the changes?', "They aren't saved.", [
+    { text: 'Keep editing', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: leave },
+  ])
+})
+</script>
+```
+
+While it's prevented, iOS shows the back button as usual but doesn't swipe the screen away: a swipe
+can't be asked about halfway. Once saved (`isPrevented` false), leaving doesn't ask. A protected route
+whose guard turns false, or a `<Redirect>`, leaves without asking.
+
 ## Navigating
 
 From a template, with `<Link>`, which is a [`Pressable`](components/pressable.md):

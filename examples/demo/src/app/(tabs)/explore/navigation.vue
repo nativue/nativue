@@ -43,6 +43,13 @@ const styles = computed(() =>
       <Button title="Open a stack with a shared header" @press="router.push('/custom-header')" />
     </Section>
 
+    <Section
+      title="Unsaved changes"
+      footer="usePreventRemove: leaving a screen with changes asks first, whichever way you leave."
+    >
+      <Button title="Edit a note" @press="router.push('/explore/edit-note')" />
+    </Section>
+
     <Section title="Modal" footer="A route with presentation: 'modal' in the root layout.">
       <PrimaryButton
         title="Open the modal route"
