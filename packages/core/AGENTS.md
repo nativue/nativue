@@ -93,7 +93,8 @@ Import navigation from `@nativue/core/router`:
   `<Stack.Screen name="modal" :options="{ presentation: 'modal' }" />` sets a route's options.
   `gestureEnabled: false` turns off iOS's swipe back from a screen (mid-checkout, say).
 - `<Tabs>`' `#tabBar="{ tabs, activeIndex, select }"` slot draws your own tab bar instead of the
-  platform's (`tab.name`, `tab.label`, `tab.options`, `tab.focused`; `select(index)`); pad it with
+  platform's (`tab.name`, `tab.label`, `tab.options`, `tab.focused`; `select(index)`, which on the open
+  tab goes back to its first screen or scrolls to the top); pad it with
   `useSafeAreaInsets().bottom`. Or `<Tabs :tab-bar="MyTabBar">`, a component with
   `defineProps<TabBarSlotProps>()`.
 

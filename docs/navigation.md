@@ -118,6 +118,7 @@ with the views you draw. The tabs stay native: each keeps its own history and st
 <script setup lang="ts">
 import { useSafeAreaInsets } from 'vue'
 import { Tabs } from '@nativue/core/router'
+import { HouseIcon, InboxIcon } from '@nativue/icons/lucide'
 
 const insets = useSafeAreaInsets()
 </script>
@@ -147,7 +148,8 @@ const insets = useSafeAreaInsets()
 
 The slot gets `tabs`, in the bar's order, each with its `name`, `label`, `options` (all of the tab's
 options, `tabBarIcon` and `tabBarBadge` included) and whether it's `focused`; `activeIndex`; and
-`select(index)`, which switches to a tab, or goes back to the first screen of the one already open.
+`select(index)`, which switches to a tab. On the one already open, it does what the platform's bar
+does: back to its first screen, or its list scrolled to the top.
 `<component :is="tab.options.tabBarIcon">` draws icon components, like `@nativue/icons`' ones; an SF
 Symbol's name or an image needs its own view.
 The bar sits below the screens, so it pads itself with `useSafeAreaInsets().bottom`.

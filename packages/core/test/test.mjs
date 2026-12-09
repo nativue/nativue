@@ -57,6 +57,8 @@ const authenticationOptions = []
 const mapCalls = []
 // What <StatusBar> and Linking.openURL asked native for.
 const statusBarCalls = []
+// The tab bars whose selected tab a custom bar tapped again.
+const reselectedTabBarIds = []
 const openedURLs = []
 // The watches @nativue/location started and stopped, as [name, watchId, options?].
 const locationCalls = []
@@ -316,6 +318,7 @@ globalThis.__native = {
   platform: () => 'ios',
   platformVersion: () => '18.2',
   setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
+  reselectTab: (id) => reselectedTabBarIds.push(id),
   keepSplashScreen: () => {},
   openURL: (callId, url) => {
     openedURLs.push(url)
@@ -1009,6 +1012,12 @@ assert.equal(
   viewsById[pressableContaining('Inbox', customTabsId)].props.accessibility.selected,
   true,
 )
+
+// Tapped again on the custom bar, the open tab asks the native tab bar to reselect it: back to its
+// first screen, or its list to the top.
+press(pressableContaining('Inbox', customTabsId))
+await settle()
+assert.deepEqual(reselectedTabBarIds, [customTabBarId])
 
 globalThis.__dispatch(customTabsId, 'dismissed') // swiped down
 await settle()

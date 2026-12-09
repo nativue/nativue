@@ -506,6 +506,12 @@ final class Bridge {
             enqueue { [unowned self] in rootView.hostWindow?.endEditing(true) }
         }
 
+        define("reselectTab") { [unowned self] arguments in
+            let id = int(arguments[0])
+
+            enqueue { [unowned self] in (nodesById[id]?.view as? TabBarView)?.reselect() }
+        }
+
         define("setInputFocused") { [unowned self] arguments in
             let (id, focused) = (int(arguments[0]), arguments[1] as? Bool ?? false)
 

@@ -18,6 +18,7 @@ import {
   provide,
   reactive,
   shallowReactive,
+  shallowRef,
   watch,
   watchEffect,
   type Component,
@@ -803,6 +804,8 @@ const TabScreen = defineComponent({
 
 const TabsNavigatorComponent = defineComponent({
   name: 'Tabs',
+  // Attributes go to the TabBar, not the View around it.
+  inheritAttrs: false,
   props: {
     screenOptions: Object as PropType<ScreenOptions>,
     // The same as the #tabBar slot: a component that gets the slot's props.
@@ -813,7 +816,7 @@ const TabsNavigatorComponent = defineComponent({
     tabBar?: (props: TabBarSlotProps) => VNode[]
   }>,
 
-  setup(props, { slots }) {
+  setup(props, { attrs, slots }) {
     const layoutEntry = inject(LAYOUT_ENTRY_KEY)!
     const navigator = (layoutEntry.navigator ??= createTabsNavigator(layoutEntry)) as TabsNavigator
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
@@ -831,57 +834,67 @@ const TabsNavigatorComponent = defineComponent({
       return [...navigator.tabs].sort((first, second) => position(first) - position(second))
     })
 
-    function selectTab({ index }: { index: number }) {
+    // `index` is the tab's position in the bar.
+    function selectTabAt(index: number) {
       navigator.state.activeIndex = navigator.tabs.indexOf(orderedTabs.value[index])
     }
 
-    function customTabBarRender() {
+    // Made once, so the custom bar doesn't get a new render function, and re-render, with every <Tabs>'.
+    const tabBarComponentRender = computed(() => {
       const component = props.tabBar
 
-      return (
-        slots.tabBar ?? (component && ((barProps: TabBarSlotProps) => [h(component, barProps)]))
-      )
+      return component && ((barProps: TabBarSlotProps) => [h(component, barProps)])
+    })
+
+    // Tapping the active tab of a custom bar again does what the native bar does: back to the tab's first
+    // screen, or its list scrolled to the top.
+    const tabBarElement = shallowRef<{ id: number } | null>(null)
+
+    function reselect() {
+      if (tabBarElement.value) __native.reselectTab(tabBarElement.value.id)
     }
 
+    // The same tree with a custom bar or without, so switching it on doesn't rebuild the tabs.
     return () => {
-      const renderCustomTabBar = customTabBarRender()
-
-      const tabBar = h(
-        'TabBar',
-        {
-          style: { flex: 1 },
-          selectedIndex: orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]),
-          activeTintColor: optionalColor(props.screenOptions?.tabBarActiveTintColor),
-          inactiveTintColor: optionalColor(props.screenOptions?.tabBarInactiveTintColor),
-          barBackgroundColor: optionalColor(props.screenOptions?.tabBarBackgroundColor),
-          tabBarHidden: Boolean(renderCustomTabBar),
-          onTabChange: selectTab,
-        },
-        [
-          slots.default?.(),
-          ...orderedTabs.value.map((tab) =>
-            h(TabScreen, {
-              key: tab.key,
-              tab,
-              navigator,
-              screenOptions: props.screenOptions,
-              optionsByRouteName,
-            }),
-          ),
-        ],
-      )
-
-      if (!renderCustomTabBar) return tabBar
+      const renderCustomTabBar = slots.tabBar ?? tabBarComponentRender.value
 
       return h('View', { style: { flex: 1 } }, [
-        tabBar,
-        h(CustomTabBar, {
-          navigator,
-          orderedTabs: orderedTabs.value,
-          screenOptions: props.screenOptions,
-          optionsByRouteName,
-          render: renderCustomTabBar,
-        }),
+        h(
+          'TabBar',
+          {
+            style: { flex: 1 },
+            selectedIndex: orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]),
+            activeTintColor: optionalColor(props.screenOptions?.tabBarActiveTintColor),
+            inactiveTintColor: optionalColor(props.screenOptions?.tabBarInactiveTintColor),
+            barBackgroundColor: optionalColor(props.screenOptions?.tabBarBackgroundColor),
+            ref: tabBarElement,
+            tabBarHidden: Boolean(renderCustomTabBar),
+            onTabChange: ({ index }: { index: number }) => selectTabAt(index),
+            ...attrs,
+          },
+          [
+            slots.default?.(),
+            ...orderedTabs.value.map((tab) =>
+              h(TabScreen, {
+                key: tab.key,
+                tab,
+                navigator,
+                screenOptions: props.screenOptions,
+                optionsByRouteName,
+              }),
+            ),
+          ],
+        ),
+        renderCustomTabBar &&
+          h(CustomTabBar, {
+            navigator,
+            orderedTabs: orderedTabs.value,
+            screenOptions: props.screenOptions,
+            optionsByRouteName,
+            render: renderCustomTabBar,
+            selectTabAt,
+            reselect,
+          }),
       ])
     }
   },
@@ -894,20 +907,21 @@ const CustomTabBar = defineComponent({
     navigator: { type: Object as PropType<TabsNavigator>, required: true },
     orderedTabs: { type: Array as PropType<Entry[]>, required: true },
     render: { type: Function as PropType<(props: TabBarSlotProps) => VNode[]>, required: true },
+    selectTabAt: { type: Function as PropType<(index: number) => void>, required: true },
+    reselect: { type: Function as PropType<() => void>, required: true },
     ...OPTIONS_PROPS,
   },
 
   setup(props) {
     const activeTab = () => props.navigator.tabs[props.navigator.state.activeIndex]
 
-    // Tapping the active tab again goes back to its first screen (the native bars also scroll it up).
     function select(index: number) {
       const tab = props.orderedTabs[index]
 
       if (!tab) return
-      if (tab === activeTab()) return tab.navigator?.dismissAll()
+      if (tab === activeTab()) return props.reselect()
 
-      props.navigator.state.activeIndex = props.navigator.tabs.indexOf(tab)
+      props.selectTabAt(index)
     }
 
     return () => {

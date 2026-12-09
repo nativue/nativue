@@ -614,6 +614,9 @@ class TabBarView(context: Context) : ContainerView(context), ThemeAware {
         }
     }
 
+    /** The selected tab tapped again on a bar JS draws: what tapping it again on the native bar does. */
+    fun reselect() = select(selectedIndex)
+
     private fun select(index: Int) {
         if (index != selectedIndex) return onTabChange(index)
 
