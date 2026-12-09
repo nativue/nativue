@@ -141,8 +141,9 @@ final class TextInputView: UITextField {
     /// since, and it's a late echo of older text (v-model, :value), ignored. Otherwise it's applied, a value
     /// typed before included (clearing after send), and the keyboard is told, so the word it was composing
     /// and its suggestions don't come back into the new text.
-    func setTextFromJavaScript(_ newText: String, seenEventCount: Int) {
-        guard seenEventCount >= eventCount, newText != text else { return }
+    @discardableResult
+    func setTextFromJavaScript(_ newText: String, seenEventCount: Int) -> Bool {
+        guard seenEventCount >= eventCount, newText != text else { return false }
 
         isSettingTextFromJavaScript = true
         unmarkText()
@@ -150,6 +151,8 @@ final class TextInputView: UITextField {
         text = newText
         inputDelegate?.textDidChange(self)
         isSettingTextFromJavaScript = false
+
+        return true
     }
 }
 

@@ -1023,9 +1023,14 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "value" -> {
                 (view as? TextInputView)?.let { textInput ->
-                    val update = value as? Map<*, *>
+                    val update = value as? Map<*, *> ?: return@let
+                    val text = update["text"] as? String ?: ""
+                    val applied = textInput.setTextFromJavaScript(text, (update["eventCount"] as? Number)?.toInt() ?: 0)
 
-                    textInput.setTextFromJavaScript(update?.get("text") as? String ?: "", (update?.get("eventCount") as? Number)?.toInt() ?: 0)
+                    // clear(): reported as typing, after any keystroke already on its way, so JS ends with it.
+                    if (applied && update["reports"] == true) {
+                        dispatchEvent("changetext", id, mapOf("text" to text, "eventCount" to textInput.nextEventCount()))
+                    }
                 }
                 (view as? ToggleSwitch)?.setCheckedFromJavaScript(isTruthyAttribute(value))
             }

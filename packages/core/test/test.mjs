@@ -705,10 +705,18 @@ await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
 assert.equal(viewsById[nameInputId].props.value.text, '') // the field keeps what was typed
 
-// clear() through the ref: native empties it whatever was typed meanwhile, and the model follows.
+// clear() through the ref: native empties it whatever was typed meanwhile, and reports it as typing,
+// after a keystroke already on its way, so the model ends empty.
 press(buttonTitled('Clear the name', componentsId))
 await settle()
-assert.deepEqual(viewsById[nameInputId].props.value, { text: '', eventCount: 2 ** 31 - 1 })
+assert.deepEqual(viewsById[nameInputId].props.value, {
+  text: '',
+  eventCount: 2 ** 31 - 1,
+  reports: true,
+})
+globalThis.__dispatch(nameInputId, 'changetext', { text: 'Anax', eventCount: 2 }) // late keystroke
+globalThis.__dispatch(nameInputId, 'changetext', { text: '', eventCount: 3 }) // native's report
+await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, stranger 👋'))
 
 // return-key-type="next": submitting the email focuses the password, through its template ref.

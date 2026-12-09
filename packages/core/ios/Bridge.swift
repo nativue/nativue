@@ -1070,11 +1070,14 @@ final class Bridge {
             (node.view as? VueScrollView)?.adjustsForKeyboard = isTruthyAttribute(value)
 
         case "value":
-            if let update = value as? [String: Any] {
-                (node.view as? TextInputView)?.setTextFromJavaScript(
-                    update["text"] as? String ?? "",
-                    seenEventCount: update["eventCount"] as? Int ?? 0
-                )
+            if let update = value as? [String: Any], let textInput = node.view as? TextInputView {
+                let text = update["text"] as? String ?? ""
+                let applied = textInput.setTextFromJavaScript(text, seenEventCount: update["eventCount"] as? Int ?? 0)
+
+                // clear(): reported as typing, after any keystroke already on its way, so JS ends with it.
+                if applied && update["reports"] as? Bool == true {
+                    dispatchEvent("changetext", toNodeId: id, payload: ["text": text, "eventCount": textInput.nextEventCount()])
+                }
             }
             (node.view as? UISwitch)?.setOn(isTruthyAttribute(value), animated: true)
 

@@ -1097,8 +1097,8 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
      * typed before included (clearing after send), once the keyboard lets go of the word it was composing,
      * which it would otherwise put back.
      */
-    fun setTextFromJavaScript(newText: String, seenEventCount: Int) {
-        if (seenEventCount < eventCount || newText == text.toString()) return
+    fun setTextFromJavaScript(newText: String, seenEventCount: Int): Boolean {
+        if (seenEventCount < eventCount || newText == text.toString()) return false
 
         // Only then is the keyboard restarted: a value set on every keystroke (a phone mask) doesn't reset it.
         val wasComposing = BaseInputConnection.getComposingSpanStart(editableText) != -1
@@ -1109,6 +1109,8 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
         setSelection(newText.length)
         isSettingTextFromJavaScript = false
         if (wasComposing && hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+
+        return true
     }
 
     companion object {

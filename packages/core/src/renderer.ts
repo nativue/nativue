@@ -498,7 +498,7 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
     native.create(element.id, element.type)
     if (type === 'TextInput') {
       textInputsById.set(element.id, element)
-      Object.assign(element, textInputMethods(element.id))
+      Object.assign(element, textInputMethods(element))
     }
 
     return element
@@ -712,14 +712,21 @@ export const StyleSheet = {
 // A count no field reaches: clear() applies whatever was typed meanwhile.
 const ALWAYS_APPLIED_EVENT_COUNT = 2 ** 31 - 1
 
-function textInputMethods(id: number): TextInputMethods {
+function textInputMethods(element: Node): TextInputMethods {
+  const { id } = element
+
   return {
     focus: () => native.setInputFocused(id, true),
     blur: () => native.setInputFocused(id, false),
-    // Then as if the user had erased it: v-model and @change-text get ''.
+    // Native reports it as typing, after any keystroke on its way: v-model and @change-text get '' last.
+    // A .lazy model, updated only when editing ends, is emptied now.
     clear: () => {
-      native.setProp(id, 'value', { text: '', eventCount: ALWAYS_APPLIED_EVENT_COUNT })
-      globalThis.__dispatch(id, 'changetext', '')
+      native.setProp(id, 'value', {
+        text: '',
+        eventCount: ALWAYS_APPLIED_EVENT_COUNT,
+        reports: true,
+      })
+      if (element.modelModifiers?.lazy) eventHandlersByNodeId[id]?.['update:modelvalue']?.('')
     },
   }
 }
