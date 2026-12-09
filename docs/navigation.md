@@ -389,8 +389,8 @@ usePreventRemove(hasUnsavedChanges, ({ leave }) => {
 </script>
 ```
 
-While it's prevented, iOS shows the back button as usual but doesn't swipe the screen away: a swipe
-can't be asked about halfway. Once saved (`isPrevented` false), leaving doesn't ask. A protected route
+While it's prevented, a swipe back (or a modal's swipe down) asks as soon as it starts, and the screen
+stays put: a swipe can't be asked about halfway. Once saved (`isPrevented` false), leaving doesn't ask. A protected route
 whose guard turns false, or a `<Redirect>`, leaves without asking.
 
 ## Navigating

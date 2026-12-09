@@ -246,9 +246,12 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
     // MARK: - UIAdaptivePresentationControllerDelegate
 
-    /// A swipe down on a modal locked by a screen that prevents its removal.
+    /// A swipe down on a modal locked by a screen that prevents its removal. One locked by gestureEnabled
+    /// stays, nothing asked.
     func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
-        guard let group = presentationController.presentedViewController as? UINavigationController else { return }
+        guard let group = presentationController.presentedViewController as? UINavigationController,
+              group.viewControllers.contains(where: { ($0 as? ScreenController)?.preventsRemove == true })
+        else { return }
 
         // The swipe would take the whole group: JS leaves from its first screen, asking the guarded one.
         let firstScreen = group.viewControllers.first as? ScreenController
@@ -363,12 +366,14 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
     }
 }
 
-/// The back button asks the screen on top before popping it: one that prevents its removal stays, and
-/// reports "removeprevented" for JS to ask. Any other pops as UIKit pops it.
+/// Pops that would take a screen that prevents its removal keep it, and report "removeprevented" for JS
+/// to ask: the back button before iOS 16 (no navigationItem.backAction), its long press menu, VoiceOver's
+/// escape. JS's own changes go through setViewControllers.
 private final class ScreenNavigationController: UINavigationController {
     private typealias ShouldPop = @convention(c) (AnyObject, Selector, UINavigationBar, UINavigationItem) -> Bool
 
-    @objc func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
+    @objc(navigationBar:shouldPopItem:)
+    func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
         if let screen = topViewController as? ScreenController, screen.navigationItem === item, screen.preventsRemove {
             screen.onEvent?("removeprevented", nil)
 
@@ -380,12 +385,37 @@ private final class ScreenNavigationController: UINavigationController {
 
     /// UINavigationController's own answer, which also pops: this subclass only answers first.
     private func popsAsUIKit(_ navigationBar: UINavigationBar, _ item: UINavigationItem) -> Bool {
-        let selector = #selector(navigationBar(_:shouldPop:))
+        let selector = NSSelectorFromString("navigationBar:shouldPopItem:")
+
         guard UINavigationController.instancesRespond(to: selector),
               let implementation = class_getMethodImplementation(UINavigationController.self, selector)
         else { return true }
 
         return unsafeBitCast(implementation, to: ShouldPop.self)(self, selector, navigationBar, item)
+    }
+
+    override func popViewController(animated: Bool) -> UIViewController? {
+        guard let screen = topViewController as? ScreenController, screen.preventsRemove else {
+            return super.popViewController(animated: animated)
+        }
+
+        screen.onEvent?("removeprevented", nil)
+
+        return nil
+    }
+
+    /// To a screen further back: one on the way that prevents its removal keeps them all, and JS asks,
+    /// leaving from the first.
+    override func popToViewController(_ viewController: UIViewController, animated: Bool) -> [UIViewController]? {
+        let leavingScreens = viewControllers.drop { $0 !== viewController }.dropFirst().compactMap { $0 as? ScreenController }
+
+        guard leavingScreens.contains(where: \.preventsRemove) else {
+            return super.popToViewController(viewController, animated: animated)
+        }
+
+        leavingScreens.first?.onEvent?("removeprevented", nil)
+
+        return nil
     }
 }
 
@@ -397,6 +427,8 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
     private static var key = 0
 
     private weak var navigationController: UINavigationController?
+    /// On iOS 26 one swipe from the edge asks both recognizers: JS asks once.
+    private var hasAskedThisSwipe = false
 
     /// Kept by the navigation controller: the recognizers' delegate is weak.
     static func install(on navigationController: UINavigationController) {
@@ -417,7 +449,24 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
 
         let topScreen = navigationController.topViewController as? ScreenController
 
-        return topScreen?.allowsSwipeAway != false && topScreen.map(hasNestedStackThatCanGoBack) != true
+        if topScreen.map(hasNestedStackThatCanGoBack) == true || topScreen?.gestureEnabled == false { return false }
+
+        // A screen that prevents its removal stays: the swipe asks, as the back button does.
+        if let topScreen, topScreen.preventsRemove {
+            ask(topScreen)
+
+            return false
+        }
+
+        return true
+    }
+
+    private func ask(_ screen: ScreenController) {
+        guard !hasAskedThisSwipe else { return }
+
+        hasAskedThisSwipe = true
+        screen.onEvent?("removeprevented", nil)
+        DispatchQueue.main.async { self.hasAskedThisSwipe = false }
     }
 
     func gestureRecognizer(

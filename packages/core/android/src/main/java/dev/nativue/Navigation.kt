@@ -406,6 +406,11 @@ class ScreenStackView(context: Context) : ContainerView(context) {
         screens.lastOrNull()?.onEvent?.invoke("dismissed", null)
     }
 
+    /** The second screen asks JS to go, which takes every one above it too, asking a guarded one once. */
+    fun popToFirst() {
+        screens.getOrNull(1)?.onEvent?.invoke("dismissed", null)
+    }
+
     override fun onViewAdded(child: View) {
         updateHeaders()
 
@@ -666,11 +671,6 @@ class TabBarView(context: Context) : ContainerView(context), ThemeAware {
 
         return null
     }
-}
-
-/** Every screen above the first asks JS to go. */
-fun ScreenStackView.popToFirst() {
-    for (index in childCount - 1 downTo 1) (getChildAt(index) as? ScreenView)?.onEvent?.invoke("dismissed", null)
 }
 
 /** Text in dp, which keeps its size whatever the system's text size (tab labels, like iOS's). */

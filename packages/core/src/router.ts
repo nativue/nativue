@@ -153,7 +153,7 @@ interface Entry {
   pageOptions: ScreenOptions
   navigator: Navigator | null
   pendingRoutes: PendingRoute[]
-  removalGuard?: RemovalGuard
+  removalGuards?: RemovalGuard[]
 }
 
 /** usePreventRemove's: while `isPrevented()`, leaving the screen calls `onPrevented` instead. */
@@ -479,6 +479,10 @@ function openPendingRoutes(layoutEntry: Entry, navigator: Navigator) {
 
 // The screen that prevents its removal among those leaving, the topmost first, nested navigators' included:
 // a modal that's a stack whose form is on its first screen asks too.
+function findPreventingGuard(entry: Entry) {
+  return entry.removalGuards?.find((removalGuard) => removalGuard.isPrevented())
+}
+
 function findGuardedEntry(leavingEntries: Entry[]): Entry | undefined {
   for (const entry of [...leavingEntries].reverse()) {
     const nested = entry.navigator
@@ -488,7 +492,7 @@ function findGuardedEntry(leavingEntries: Entry[]): Entry | undefined {
     const nestedGuardedEntry = nestedEntries && findGuardedEntry(nestedEntries)
 
     if (nestedGuardedEntry) return nestedGuardedEntry
-    if (entry.removalGuard?.isPrevented()) return entry
+    if (findPreventingGuard(entry)) return entry
   }
 
   return undefined
@@ -516,7 +520,7 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
 
     let hasLeft = false
 
-    guardedEntry.removalGuard!.onPrevented({
+    findPreventingGuard(guardedEntry)!.onPrevented({
       leave: () => {
         if (hasLeft) return
 
@@ -776,9 +780,9 @@ export function usePreventRemove(
     onPrevented,
   }
 
-  entry.removalGuard = removalGuard
+  entry.removalGuards = [...(entry.removalGuards ?? []), removalGuard]
   onUnmounted(() => {
-    if (entry.removalGuard === removalGuard) entry.removalGuard = undefined
+    entry.removalGuards = entry.removalGuards?.filter((other) => other !== removalGuard)
   })
 }
 
