@@ -860,8 +860,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             override fun afterTextChanged(text: Editable?) {
                 if (textInput.isSettingTextFromJavaScript) return // autofill and accessibility do count
 
-                textInput.recordTextSentToJavaScript()
-                dispatchEvent("changetext", id, text.toString())
+                dispatchEvent("changetext", id, mapOf("text" to text.toString(), "eventCount" to textInput.nextEventCount()))
             }
         })
         // The return key closes the keyboard and ends editing, as on iOS. "next" keeps it up: @submit-editing
@@ -1023,7 +1022,16 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             "onScroll" -> (view as? ScrollContainerView)?.onScroll = if (isTruthyAttribute(value)) reportScroll(node, id) else null
 
             "value" -> {
-                (view as? TextInputView)?.setTextFromJavaScript(value as? String ?: "")
+                (view as? TextInputView)?.let { textInput ->
+                    val update = value as? Map<*, *> ?: return@let
+                    val text = update["text"] as? String ?: ""
+                    val applied = textInput.setTextFromJavaScript(text, (update["eventCount"] as? Number)?.toInt() ?: 0)
+
+                    // clear(): reported as typing, after any keystroke already on its way, so JS ends with it.
+                    if (applied && update["reports"] == true) {
+                        dispatchEvent("changetext", id, mapOf("text" to text, "eventCount" to textInput.nextEventCount()))
+                    }
+                }
                 (view as? ToggleSwitch)?.setCheckedFromJavaScript(isTruthyAttribute(value))
             }
 

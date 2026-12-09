@@ -41,6 +41,7 @@ const STROKE_WIDTHS = [1, 1.5, 2, 2.5, 3]
 const name = ref('')
 const email = ref('')
 const password = ref('')
+const nameInput = useTemplateRef<TextInputMethods>('nameInput')
 const passwordInput = useTemplateRef<TextInputMethods>('passwordInput')
 const insets = useSafeAreaInsets()
 const notifications = ref(true)
@@ -129,6 +130,7 @@ const styles = computed(() =>
 
     <Section title="Inputs">
       <TextInput
+        ref="nameInput"
         v-model.trim="name"
         placeholder="Your name"
         :placeholder-text-color="colors.tertiaryText"
@@ -136,6 +138,7 @@ const styles = computed(() =>
         :focused-style="styles.inputFocused"
       />
       <Text :style="styles.body">Hello, {{ name || 'stranger' }} 👋</Text>
+      <Button title="Clear the name" @press="nameInput?.clear()" />
       <TextInput
         v-model="email"
         placeholder="Email"

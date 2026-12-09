@@ -699,11 +699,25 @@ assert.equal(inputBorderColor(), processColor('#0e9f84'))
 globalThis.__dispatch(nameInputId, 'blur')
 await settle()
 assert.equal(inputBorderColor(), processColor('transparent'))
-assert.equal(viewsById[nameInputId].props.value, '')
-globalThis.__dispatch(nameInputId, 'changetext', 'Ana ')
+assert.deepEqual(viewsById[nameInputId].props.value, { text: '', eventCount: 0 })
+globalThis.__dispatch(nameInputId, 'changetext', { text: 'Ana ', eventCount: 1 })
 await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
-assert.equal(viewsById[nameInputId].props.value, '') // the field keeps what was typed
+assert.equal(viewsById[nameInputId].props.value.text, '') // the field keeps what was typed
+
+// clear() through the ref: native empties it whatever was typed meanwhile, and reports it as typing,
+// after a keystroke already on its way, so the model ends empty.
+press(buttonTitled('Clear the name', componentsId))
+await settle()
+assert.deepEqual(viewsById[nameInputId].props.value, {
+  text: '',
+  eventCount: 2 ** 31 - 1,
+  reports: true,
+})
+globalThis.__dispatch(nameInputId, 'changetext', { text: 'Anax', eventCount: 2 }) // late keystroke
+globalThis.__dispatch(nameInputId, 'changetext', { text: '', eventCount: 3 }) // native's report
+await settle()
+assert.ok(renderedTexts(componentsId).includes('Hello, stranger 👋'))
 
 // return-key-type="next": submitting the email focuses the password, through its template ref.
 const [, emailInputId, passwordInputId] = renderedViewIds(componentsId).filter(
@@ -863,7 +877,12 @@ const firstRowText = () => {
   return renderedTexts(viewsById[swipeableId].children[2])[0]
 }
 
-globalThis.__dispatch(listInputId, 'changetext', 'Buy milk')
+// Typed, emptied, typed again, then cleared on add: the empty value goes with the count of changes JS
+// saw, so native applies it though the field was empty before in the same editing session.
+for (const [index, text] of ['draft', '', 'Buy milk'].entries()) {
+  globalThis.__dispatch(listInputId, 'changetext', { text, eventCount: index + 1 })
+  await settle()
+}
 // The add button holds only a plus icon.
 press(
   findViewId(
@@ -874,14 +893,16 @@ press(
   ),
 )
 await settle()
-assert.equal(viewsById[listInputId].props.value, '')
+assert.deepEqual(viewsById[listInputId].props.value, { text: '', eventCount: 3 })
 assert.equal(firstRowText(), 'Buy milk')
 
 // Return key (submitEditing) adds too.
-globalThis.__dispatch(listInputId, 'changetext', 'Pay bills')
+globalThis.__dispatch(listInputId, 'changetext', { text: 'Pay bills', eventCount: 4 })
+await settle()
 globalThis.__dispatch(listInputId, 'submitediting', 'Pay bills')
 await settle()
 assert.equal(firstRowText(), 'Pay bills')
+assert.deepEqual(viewsById[listInputId].props.value, { text: '', eventCount: 4 })
 assert.ok(listTexts().includes('1,001 ITEMS · 1 DONE'))
 
 // ---------- Item screen: params, LayoutAnimation, Link, native pop, back ----------
@@ -2012,7 +2033,10 @@ await settle()
 assert.ok(renderedTexts(sqliteId).includes('Nothing yet: add one above.'))
 assert.ok(sqliteQueries.some(([sql]) => sql.startsWith('CREATE TABLE IF NOT EXISTS todos')))
 
-globalThis.__dispatch(descendantOfType(sqliteId, 'TextInput'), 'changetext', 'Buy milk')
+globalThis.__dispatch(descendantOfType(sqliteId, 'TextInput'), 'changetext', {
+  text: 'Buy milk',
+  eventCount: 1,
+})
 press(pressableContaining('Add', sqliteId))
 await settle()
 assert.deepEqual(

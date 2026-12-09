@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -1035,9 +1036,9 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
             if (hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
         }
 
-    // Limitation: A value JS sets on purpose that equals text typed earlier in the same editing session is
-    // ignored too; tag each change with a counter if that ever matters.
-    private val textsSentToJavaScript = mutableSetOf<String>()
+    /** How many changes this field has sent to JS. */
+    var eventCount = 0
+        private set
     var isSettingTextFromJavaScript = false
         private set
 
@@ -1088,26 +1089,28 @@ class TextInputView(context: Context) : android.widget.EditText(context), ThemeA
         setAutofillHints(*listOfNotNull(autofillHintsByAutoComplete[autoComplete]).toTypedArray())
     }
 
-    fun recordTextSentToJavaScript() {
-        textsSentToJavaScript.add(text.toString())
-    }
-
-    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
-        super.onFocusChanged(focused, direction, previouslyFocusedRect)
-        if (!focused) textsSentToJavaScript.clear()
-    }
+    fun nextEventCount(): Int = ++eventCount
 
     /**
-     * JS echoes every keystroke back (v-model / :value). A late echo would overwrite characters typed
-     * meanwhile, so values this field already sent are ignored; only real changes from JS are applied.
+     * JS sets a value with the number of changes it had seen. Fewer than this field sent: the user typed
+     * since, and it's a late echo of older text (v-model, :value), ignored. Otherwise it's applied, a value
+     * typed before included (clearing after send), once the keyboard lets go of the word it was composing,
+     * which it would otherwise put back.
      */
-    fun setTextFromJavaScript(newText: String) {
-        if (newText == text.toString() || newText in textsSentToJavaScript) return
+    fun setTextFromJavaScript(newText: String, seenEventCount: Int): Boolean {
+        if (seenEventCount < eventCount || newText == text.toString()) return false
+
+        // Only then is the keyboard restarted: a value set on every keystroke (a phone mask) doesn't reset it.
+        val wasComposing = BaseInputConnection.getComposingSpanStart(editableText) != -1
 
         isSettingTextFromJavaScript = true
+        BaseInputConnection.removeComposingSpans(editableText)
         setText(newText)
         setSelection(newText.length)
         isSettingTextFromJavaScript = false
+        if (wasComposing && hasFocus()) context.getSystemService(InputMethodManager::class.java).restartInput(this)
+
+        return true
     }
 
     companion object {

@@ -60,10 +60,11 @@ const email = ref('')
 
 Through a template ref, typed with `TextInputMethods`:
 
-| Method    | Does                                    |
-| --------- | --------------------------------------- |
-| `focus()` | focuses the field, opening the keyboard |
-| `blur()`  | ends editing, closing the keyboard      |
+| Method    | Does                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `focus()` | focuses the field, opening the keyboard                                                  |
+| `blur()`  | ends editing, closing the keyboard                                                       |
+| `clear()` | empties the field, even mid-typing, and its `v-model` with it (`@change-text` gets `''`) |
 
 ## Forms
 

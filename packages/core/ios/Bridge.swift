@@ -804,8 +804,12 @@ final class Bridge {
         let textInput = TextInputView()
 
         textInput.addAction(UIAction { [unowned self, unowned textInput] _ in
-            textInput.recordTextSentToJavaScript()
-            dispatchEvent("changetext", toNodeId: id, payload: textInput.text ?? "")
+            guard !textInput.isSettingTextFromJavaScript else { return }
+
+            dispatchEvent("changetext", toNodeId: id, payload: [
+                "text": textInput.text ?? "",
+                "eventCount": textInput.nextEventCount(),
+            ])
         }, for: .editingChanged)
 
         textInput.onSubmit = { [unowned self, unowned textInput] in
@@ -816,8 +820,7 @@ final class Bridge {
             dispatchEvent("focus", toNodeId: id, payload: nil)
         }, for: .editingDidBegin)
 
-        textInput.addAction(UIAction { [unowned self, unowned textInput] _ in
-            textInput.endEditingSession()
+        textInput.addAction(UIAction { [unowned self] _ in
             dispatchEvent("blur", toNodeId: id, payload: nil)
         }, for: .editingDidEnd)
 
@@ -1067,7 +1070,15 @@ final class Bridge {
             (node.view as? VueScrollView)?.adjustsForKeyboard = isTruthyAttribute(value)
 
         case "value":
-            (node.view as? TextInputView)?.setTextFromJavaScript(value as? String ?? "")
+            if let update = value as? [String: Any], let textInput = node.view as? TextInputView {
+                let text = update["text"] as? String ?? ""
+                let applied = textInput.setTextFromJavaScript(text, seenEventCount: update["eventCount"] as? Int ?? 0)
+
+                // clear(): reported as typing, after any keystroke already on its way, so JS ends with it.
+                if applied && update["reports"] as? Bool == true {
+                    dispatchEvent("changetext", toNodeId: id, payload: ["text": text, "eventCount": textInput.nextEventCount()])
+                }
+            }
             (node.view as? UISwitch)?.setOn(isTruthyAttribute(value), animated: true)
 
         case "disabled":

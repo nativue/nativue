@@ -38,7 +38,8 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   color takes the `placeholder-text-color` prop (`placeholder-text-color="#8a8f98"`), not a `style`.
   Forms: set `auto-complete` (`email`, `current-password`, `new-password`...) and
   `return-key-type="next"`, whose `@submit-editing` focuses the next field through its ref
-  (`useTemplateRef<TextInputMethods>('password')`, then `password.value?.focus()`).
+  (`useTemplateRef<TextInputMethods>('password')`, then `password.value?.focus()`); the ref's `clear()`
+  empties the field and its v-model, e.g. after sending a message.
 - Images: `import logo from '@/assets/logo.png'` then `<Image :source="logo" />`; remote ones as
   `:source="{ uri: url }"`. A remote image has no size until it loads: give it a width and height
   where the layout shouldn't jump, like a list's rows.
