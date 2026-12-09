@@ -43,10 +43,25 @@ const email = ref('')
 const password = ref('')
 const nameInput = useTemplateRef<TextInputMethods>('nameInput')
 const passwordInput = useTemplateRef<TextInputMethods>('passwordInput')
+const message = ref('')
+const sentMessage = ref('')
+const messageInput = useTemplateRef<TextInputMethods>('messageInput')
 const insets = useSafeAreaInsets()
 const notifications = ref(true)
 const tapCount = ref(0)
 const sheetVisible = ref(false)
+
+// The return key sends what was typed: the field and its .lazy model are empty right after.
+function sendMessage(text: string) {
+  sentMessage.value = text
+  messageInput.value?.clear()
+}
+
+// A value set in the same tick as clear() wins over it.
+function reply() {
+  messageInput.value?.clear()
+  message.value = 'Re: '
+}
 
 const styles = computed(() =>
   StyleSheet.create({
@@ -163,6 +178,21 @@ const styles = computed(() =>
         <Switch v-model="notifications" />
       </FieldRow>
       <Button title="Dismiss keyboard" @press="Keyboard.dismiss()" />
+    </Section>
+
+    <Section title="Message" footer="v-model.lazy, sent with the return key, then clear().">
+      <TextInput
+        ref="messageInput"
+        v-model.lazy="message"
+        placeholder="Message"
+        return-key-type="send"
+        :style="styles.input"
+        :focused-style="styles.inputFocused"
+        @submit-editing="sendMessage"
+      />
+      <Text :style="styles.body">Sent: {{ sentMessage || 'nothing yet' }}</Text>
+      <Text :style="styles.body">Draft: {{ message || 'empty' }}</Text>
+      <Button title="Reply" @press="reply" />
     </Section>
 
     <Section title="Icons" footer="2,000+ Lucide icons from @nativue/icons, drawn natively.">
