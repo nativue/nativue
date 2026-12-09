@@ -155,6 +155,13 @@ export interface NativeModule {
   openSettings(): boolean
   /** (callId, url): settles with whether an app opened it, through __asyncFunctionFinished. */
   openURL(callId: number, url: string): void
+  alert(
+    callId: number,
+    title: string,
+    message: string | null,
+    buttons: { text?: string; style?: string }[],
+    cancelable: boolean,
+  ): void
   /** style 'auto' follows the screen's color scheme; 'light' is light icons, for dark backgrounds. */
   setStatusBar(style: 'auto' | 'light' | 'dark', hidden: boolean): void
   /** true: the splash screen stays after the first render, until it's called with false. */
