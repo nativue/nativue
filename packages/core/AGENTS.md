@@ -101,6 +101,9 @@ Import navigation from `@nativue/core/router`:
   `HeaderProps` (`title`, `options`, `canGoBack`, `back()`) and pads itself with
   `useSafeAreaInsets().top`. `<Stack>`' `#header="{ title, canGoBack, back }"` slot does it for
   every screen of the stack.
+- `<Stack.Protected :guard="isSignedIn">` (also `Tabs.` / `Drawer.`) around `<Stack.Screen name>`
+  declarations: those routes can't open while the guard is false and leave when it turns false;
+  `<Redirect href="/login" />` goes there in place of the screen it's in, when that screen shows.
 - `<Drawer>` (a layout like `<Tabs>`, with `<Drawer.Screen :options="{ title, drawerIcon }">`): items
   switched from a side panel, opened by an edge swipe or the menu button its screens get;
   `useDrawer()` gives `open()`, `close()`, `toggle()`, `isOpen` of the nearest one, `useDrawer('main')`

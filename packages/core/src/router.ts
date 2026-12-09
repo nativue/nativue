@@ -14,12 +14,15 @@ import {
   defineComponent,
   h,
   inject,
+  nextTick,
   onUnmounted,
   provide,
   reactive,
   shallowReactive,
   shallowRef,
+  onMounted,
   toRaw,
+  unref,
   watch,
   watchEffect,
   type Component,
@@ -151,6 +154,8 @@ interface Entry {
 }
 
 interface Navigator {
+  /** Set by its component: false for a route its <X.Protected> keeps out now. */
+  isAllowed?: (node: RouteNode) => boolean
   open(chain: RouteNode[], target: Target, mode: NavigationMode): void
   back(): boolean
   canGoBack(): boolean
@@ -217,6 +222,14 @@ const ENTRY_KEY: InjectionKey<Entry | null> = Symbol('page entry')
 const LAYOUT_ENTRY_KEY: InjectionKey<Entry> = Symbol('layout entry')
 const NAVIGATOR_KEY: InjectionKey<NavigatorOptions> = Symbol('navigator options')
 const DRAWER_KEY: InjectionKey<DrawerControls> = Symbol('drawer')
+// A stack screen's entry and its stack, for <Redirect> to take that screen out.
+const STACK_SCREEN_KEY: InjectionKey<{ entry: Entry; navigator: StackNavigator } | null> =
+  Symbol('stack screen')
+// The guard of the <X.Protected> around a <X.Screen> declaration.
+const PROTECTED_GUARD_KEY: InjectionKey<() => boolean> = Symbol('protected guard')
+// The guards of each layout's <X.Protected> declarations, by route name: one per open instance of the
+// layout, which all have to pass.
+const guardsByLayout = new WeakMap<RouteNode, Record<string, (() => boolean)[]>>()
 const DRAWERS_BY_ID_KEY: InjectionKey<Record<string, DrawerControls>> = Symbol('drawers by id')
 // The drawers whose menu buttons the first screens below get, by side: only an item's own first screen,
 // not a screen pushed or presented over it.
@@ -457,6 +470,8 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
     open(chain, target, mode) {
       const [node, ...rest] = chain
 
+      if (navigator.isAllowed?.(node) === false) return
+
       if (mode === 'navigate') {
         const index = entries.findLastIndex(
           (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
@@ -472,6 +487,23 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
 
       const top = entries.at(-1)
       if (top && top.node === node && rest.length > 0) return openBelow(top, rest, target, mode)
+
+      // Replacing the top screen with a route already below it goes back to that one, and replaces on in
+      // the navigator below it.
+      if (mode === 'replace' && entries.length > 1) {
+        entries.pop()
+
+        const index = entries.findLastIndex(
+          (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
+        )
+
+        if (index === -1) return void entries.push(createEntry(node, rest, target))
+
+        entries.splice(index + 1)
+        if (rest.length > 0) openBelow(entries[index], rest, target, mode)
+
+        return
+      }
 
       const entry = createEntry(node, rest, target)
       if (mode === 'replace' && entries.length > 0) entries.splice(entries.length - 1, 1, entry)
@@ -524,7 +556,7 @@ function createTabsNavigator(layoutEntry: Entry): TabsNavigator {
     open(chain, target, mode) {
       const [node, ...rest] = chain
       const index = tabs.findIndex((tab) => tab.node === node)
-      if (index === -1) return
+      if (index === -1 || navigator.isAllowed?.(node) === false) return
 
       state.activeIndex = index
 
@@ -561,6 +593,8 @@ function createDrawerNavigator(layoutEntry: Entry): DrawerNavigator {
     drawer,
 
     open(chain: RouteNode[], target: Target, mode: NavigationMode) {
+      if (navigator.isAllowed?.(chain[0]) === false) return
+
       drawer.isOpen = false
       open(chain, target, mode)
     },
@@ -580,7 +614,16 @@ function createDrawerNavigator(layoutEntry: Entry): DrawerNavigator {
 function go(href: string, mode: NavigationMode) {
   const { chain, target } = resolveHref(href)
 
-  openBelow(rootEntry, chain.slice(1), target, mode)
+  if (isRouteAllowed(chain)) return openBelow(rootEntry, chain.slice(1), target, mode)
+
+  // A guard changed in this tick reaches its <X.Protected> with the next render: signing in and opening
+  // the account right after works.
+  // The guard's change may have removed the screen a replace was for (a sign-in screen): navigate then.
+  nextTick(() => {
+    if (isRouteAllowed(chain)) {
+      openBelow(rootEntry, chain.slice(1), target, mode === 'replace' ? 'navigate' : mode)
+    }
+  })
 }
 
 export const router = {
@@ -820,6 +863,13 @@ const NavigatorScreen = defineComponent({
     const entry = inject(ENTRY_KEY, null)
     const navigatorOptions = inject(NAVIGATOR_KEY)!
     const name = props.name ?? ''
+    const guard = inject(PROTECTED_GUARD_KEY, null)
+    const guards = guardsByLayout.get(inject(LAYOUT_ENTRY_KEY)!.node)
+
+    if (!entry && guard && guards) {
+      guards[name] = [...(guards[name] ?? []), guard]
+      onUnmounted(() => (guards[name] = guards[name].filter((other) => other !== guard)))
+    }
 
     if (!entry && !navigatorOptions.declaredNames.includes(name)) {
       navigatorOptions.declaredNames.push(name)
@@ -833,6 +883,95 @@ const NavigatorScreen = defineComponent({
     return () => null
   },
 })
+
+// <Stack.Protected :guard> (and <Tabs.Protected>, <Drawer.Protected>): the screens declared in it can't
+// be opened while the guard is falsy, and leave when it turns falsy. Nested ones all have to pass.
+const ProtectedScreens = defineComponent({
+  name: 'Protected',
+  // Any value: a ref of a session, null while there's none, works as well as a boolean.
+  props: { guard: { required: true } },
+
+  setup(props, { slots }) {
+    const enclosingGuard = inject(PROTECTED_GUARD_KEY, () => true)
+    // A bare `guard` attribute is ''.
+    const isGuardPassed = () => props.guard === '' || Boolean(unref(props.guard))
+
+    provide(PROTECTED_GUARD_KEY, () => enclosingGuard() && isGuardPassed())
+
+    return () => slots.default?.()
+  },
+})
+
+// Whether a route its layout's <X.Protected> guards can open now. Reactive: renders and watchers that ask
+// follow the guard.
+function isAllowedIn(layout: RouteNode, node: RouteNode): boolean {
+  return guardsByLayout.get(layout)?.[node.name]?.every((guard) => guard()) ?? true
+}
+
+// Every step of a route, checked before navigating: a route a layout protects isn't opened at all, so no
+// navigator changes its history for it first.
+function isRouteAllowed(chain: RouteNode[]): boolean {
+  return chain.every((node, index) => index === 0 || isAllowedIn(chain[index - 1], node))
+}
+
+// A navigator's guards, registered by its <X.Protected> declarations as they're created (before its
+// screens, which come after them).
+function useRouteGuards(layout: RouteNode, navigator: Navigator) {
+  if (!guardsByLayout.has(layout)) guardsByLayout.set(layout, reactive({}))
+
+  const isAllowed = (node: RouteNode) => isAllowedIn(layout, node)
+
+  navigator.isAllowed = isAllowed
+
+  return isAllowed
+}
+
+// The route a stack starts again at when protection removes its first screen: the app's first route if it
+// passes through this stack and is allowed, else its index, else its first allowed route without params.
+function firstAllowedRoute(
+  layout: RouteNode,
+  isAllowed: (node: RouteNode) => boolean,
+): Route | null {
+  const home = resolveHref('/')
+  const homeIndex = home.chain.indexOf(layout)
+  const homeChild = homeIndex === -1 ? undefined : home.chain[homeIndex + 1]
+
+  if (homeChild && isAllowed(homeChild)) {
+    return { chain: home.chain.slice(homeIndex + 1), target: home.target }
+  }
+
+  const candidates = childNodesOf(layout).filter(
+    (node) =>
+      isAllowed(node) &&
+      (node.type === 'layout' || node.segments.every((segment) => segment.type === 'static')),
+  )
+  const node =
+    candidates.find((candidate) => candidate.type === 'page' && candidate.name === 'index') ??
+    candidates[0]
+
+  if (!node) return null
+  if (node.type === 'page') return { chain: [node], target: { href: hrefOf(node), params: {} } }
+
+  const { chain, target } = initialRouteOf(node)
+
+  return { chain: [node, ...chain], target }
+}
+
+// For a stack protection empties with no route left to open: better than a blank screen.
+function notFoundRoute(): Route {
+  return { chain: [notFoundPage!], target: { href: '/+not-found', params: {} } }
+}
+
+// A tab or drawer item hidden by its guard starts over when shown again: the next user doesn't find the
+// screens the last one opened.
+function resetEntry(entry: Entry) {
+  if (entry.node.type !== 'layout' || !entry.navigator) return
+
+  const { chain, target } = initialRouteOf(entry.node)
+
+  entry.navigator = null
+  entry.pendingRoutes = [{ chain, target, mode: 'push' }]
+}
 
 function provideNavigatorOptions(): NavigatorOptions {
   const navigatorOptions = {
@@ -860,14 +999,19 @@ const StackScreen = defineComponent({
 
   setup(props) {
     provideFocus(() => props.navigator.entries.at(-1) === props.entry)
+    provide(STACK_SCREEN_KEY, { entry: props.entry, navigator: props.navigator })
     const onSafeAreaInsetsChange = provideSafeAreaInsets()
     const isFirstScreen = props.navigator.entries.indexOf(props.entry) === 0
     const drawerMenus = isFirstScreen ? inject(DRAWER_MENUS_KEY, null) : null
 
     provide(DRAWER_MENUS_KEY, drawerMenus)
 
-    return (): VNode => {
+    return () => {
       const { entry, navigator } = props
+
+      // Its guard registered after the stack rendered it: gone on the stack's next render.
+      if (navigator.isAllowed?.(entry.node) === false) return null
+
       const options = withDrawerMenu(
         mergedOptions(entry, props.screenOptions, props.optionsByRouteName),
         drawerMenus,
@@ -912,20 +1056,56 @@ const StackNavigatorComponent = defineComponent({
       createStackNavigator(layoutEntry)) as StackNavigator
     const { optionsByRouteName } = provideNavigatorOptions()
     const screenOptions = useScreenOptionsWithSlotHeader(props, slots)
+    const isAllowed = useRouteGuards(layoutEntry.node, navigator)
 
-    return (): VNode =>
-      h('ScreenStack', { style: { flex: 1 } }, [
-        slots.default?.(),
-        ...navigator.entries.map((entry): VNode =>
-          h(StackScreen, {
-            key: entry.key,
-            entry,
-            navigator,
-            screenOptions: screenOptions(),
-            optionsByRouteName,
-          }),
-        ),
+    // Screens whose guard turned false leave; without the first one, the stack starts again under the
+    // others.
+    function removeProtectedScreens() {
+      const { entries } = navigator
+      const allowedEntries = entries.filter((entry) => isAllowed(entry.node))
+
+      if (allowedEntries.length === entries.length) return
+
+      const keepsFirstScreen = allowedEntries[0] === entries[0]
+
+      entries.splice(0, entries.length, ...allowedEntries)
+
+      if (keepsFirstScreen) return
+
+      const route = firstAllowedRoute(layoutEntry.node, isAllowed) ?? notFoundRoute()
+      const isAlreadyOpen = allowedEntries.some(
+        (entry) =>
+          entry.node === route.chain[0] &&
+          (route.chain.length > 1 || entry.href === route.target.href),
+      )
+
+      if (!isAlreadyOpen) {
+        entries.unshift(createEntry(route.chain[0], route.chain.slice(1), route.target))
+      }
+    }
+
+    watch(() => navigator.entries.map((entry) => isAllowed(entry.node)), removeProtectedScreens, {
+      flush: 'post',
+    })
+
+    return (): VNode => {
+      const declarations = slots.default?.()
+
+      return h('ScreenStack', { style: { flex: 1 } }, [
+        declarations,
+        ...navigator.entries
+          .filter((entry) => isAllowed(entry.node))
+          .map((entry): VNode =>
+            h(StackScreen, {
+              key: entry.key,
+              entry,
+              navigator,
+              screenOptions: screenOptions(),
+              optionsByRouteName,
+            }),
+          ),
       ])
+    }
   },
 })
 
@@ -979,8 +1159,15 @@ const TabScreen = defineComponent({
       props.tab.node.type === 'page' ? provideSafeAreaInsets() : () => {}
     const drawerMenus = inject(DRAWER_MENUS_KEY, null)
 
+    // A tab's screens aren't in the stack around the tabs: a <Redirect> there mustn't take that out.
+    provide(STACK_SCREEN_KEY, null)
+
     return () => {
       const { tab } = props
+
+      // Its guard registered after the navigator rendered it: gone on the navigator's next render.
+      if (props.navigator.isAllowed?.(tab.node) === false) return null
+
       const options = withDrawerMenu(
         mergedOptions(tab, props.screenOptions, props.optionsByRouteName),
         tab.node.type === 'page' ? drawerMenus : null,
@@ -1001,8 +1188,10 @@ const TabScreen = defineComponent({
 })
 
 // Tabs (or drawer items) declared with <Tabs.Screen> come first, in that order; the others follow by name.
-function useOrderedTabs(navigator: TabsNavigator, declaredNames: string[]) {
-  return computed(() => {
+// Protected ones aren't shown, and an open one gives way to the first shown.
+function useOrderedTabs(navigator: TabsNavigator, declaredNames: string[], layout: RouteNode) {
+  const isAllowed = useRouteGuards(layout, navigator)
+  const orderedTabs = computed(() => {
     const position = (tab: Entry) => {
       const declaredPosition = declaredNames.indexOf(tab.node.name)
 
@@ -1011,8 +1200,31 @@ function useOrderedTabs(navigator: TabsNavigator, declaredNames: string[]) {
         : declaredPosition
     }
 
-    return [...navigator.tabs].sort((first, second) => position(first) - position(second))
+    return [...navigator.tabs]
+      .filter((tab) => isAllowed(tab.node))
+      .sort((first, second) => position(first) - position(second))
   })
+
+  // The bar's position of the open tab; a hidden one shows the first, until it's switched to.
+  const selectedPosition = () =>
+    Math.max(0, orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]))
+
+  function leaveProtectedTabs() {
+    const hiddenTabs = navigator.tabs.filter((tab) => !isAllowed(tab.node))
+    const activeTab = navigator.tabs[navigator.state.activeIndex]
+    const firstShown = orderedTabs.value[0]
+
+    hiddenTabs.forEach(resetEntry)
+    if (activeTab && hiddenTabs.includes(activeTab) && firstShown) {
+      navigator.state.activeIndex = navigator.tabs.indexOf(firstShown)
+    }
+  }
+
+  watch(() => navigator.tabs.map((tab) => isAllowed(tab.node)), leaveProtectedTabs, {
+    flush: 'post',
+  })
+
+  return { orderedTabs, selectedPosition }
 }
 
 const TabsNavigatorComponent = defineComponent({
@@ -1034,7 +1246,11 @@ const TabsNavigatorComponent = defineComponent({
     const navigator = (layoutEntry.navigator ??= createTabsNavigator(layoutEntry)) as TabsNavigator
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
 
-    const orderedTabs = useOrderedTabs(navigator, declaredNames)
+    const { orderedTabs, selectedPosition } = useOrderedTabs(
+      navigator,
+      declaredNames,
+      layoutEntry.node,
+    )
 
     // `index` is the tab's position in the bar.
     function selectTabAt(index: number) {
@@ -1059,13 +1275,14 @@ const TabsNavigatorComponent = defineComponent({
     // The same tree with a custom bar or without, so switching it on doesn't rebuild the tabs.
     return () => {
       const renderCustomTabBar = slots.tabBar ?? tabBarComponentRender.value
+      const declarations = slots.default?.()
 
       return h('View', { style: { flex: 1 } }, [
         h(
           'TabBar',
           {
             style: { flex: 1 },
-            selectedIndex: orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]),
+            selectedIndex: selectedPosition(),
             activeTintColor: optionalColor(props.screenOptions?.tabBarActiveTintColor),
             inactiveTintColor: optionalColor(props.screenOptions?.tabBarInactiveTintColor),
             barBackgroundColor: optionalColor(props.screenOptions?.tabBarBackgroundColor),
@@ -1075,7 +1292,7 @@ const TabsNavigatorComponent = defineComponent({
             ...attrs,
           },
           [
-            slots.default?.(),
+            declarations,
             ...orderedTabs.value.map((tab) =>
               h(TabScreen, {
                 key: tab.key,
@@ -1320,7 +1537,11 @@ const DrawerNavigatorComponent = defineComponent({
         ? (layoutEntry.navigator as DrawerNavigator)
         : (layoutEntry.navigator = createDrawerNavigator(layoutEntry))
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
-    const orderedTabs = useOrderedTabs(navigator, declaredNames)
+    const { orderedTabs, selectedPosition } = useOrderedTabs(
+      navigator,
+      declaredNames,
+      layoutEntry.node,
+    )
     const windowSize = useWindowDimensions()
     const colorScheme = useColorScheme()
     const screenOptions = useScreenOptionsWithSlotHeader(props, slots)
@@ -1368,6 +1589,8 @@ const DrawerNavigatorComponent = defineComponent({
     })
 
     return () => {
+      const declarations = slots.default?.()
+
       const options = screenOptions() ?? NO_OPTIONS
       const renderContent = slots.drawerContent ?? drawerContentComponentRender.value
       const width = options.drawerWidth ?? Math.min(320, windowSize.value.width - 56)
@@ -1378,11 +1601,11 @@ const DrawerNavigatorComponent = defineComponent({
           'TabBar',
           {
             style: { flex: 1 },
-            selectedIndex: orderedTabs.value.indexOf(navigator.tabs[navigator.state.activeIndex]),
+            selectedIndex: selectedPosition(),
             tabBarHidden: true,
           },
           [
-            slots.default?.(),
+            declarations,
             ...orderedTabs.value.map((tab) =>
               h(TabScreen, {
                 key: tab.key,
@@ -1446,12 +1669,46 @@ const DrawerNavigatorComponent = defineComponent({
   },
 })
 
-export const Stack = Object.assign(StackNavigatorComponent, { Screen: NavigatorScreen })
-export const Tabs = Object.assign(TabsNavigatorComponent, { Screen: NavigatorScreen })
-export const Drawer = Object.assign(DrawerNavigatorComponent, { Screen: NavigatorScreen })
+// <Redirect href="/login" />: goes there in place of the screen it's in, each time that screen shows (a
+// tab mounted in the background doesn't). The first screen of a stack or a tab stays under it: there's
+// nothing to put in its place.
+export const Redirect = defineComponent({
+  name: 'Redirect',
+  props: { href: { type: String, required: true } },
+
+  setup(props) {
+    const isFocused = useIsFocused()
+    const stackScreen = inject(STACK_SCREEN_KEY, null)
+
+    function redirect() {
+      const isAboveAnother =
+        stackScreen && stackScreen.navigator.entries.indexOf(stackScreen.entry) > 0
+
+      if (isAboveAnother) stackScreen.navigator.remove(stackScreen.entry)
+      router.navigate(props.href)
+    }
+
+    onMounted(() => watch(isFocused, (focused) => focused && redirect(), { immediate: true }))
+
+    return () => null
+  },
+})
+
+export const Stack = Object.assign(StackNavigatorComponent, {
+  Screen: NavigatorScreen,
+  Protected: ProtectedScreens,
+})
+export const Tabs = Object.assign(TabsNavigatorComponent, {
+  Screen: NavigatorScreen,
+  Protected: ProtectedScreens,
+})
+export const Drawer = Object.assign(DrawerNavigatorComponent, {
+  Screen: NavigatorScreen,
+  Protected: ProtectedScreens,
+})
 
 // Navigates by default (back to the route if it's in a stack); `push` always adds
-// a screen, `replace` swaps the current one.
+// a screen, `replace` swaps the current one (or goes back to the route if it's below it).
 export const Link = defineComponent({
   name: 'Link',
   props: { href: { type: String, required: true }, push: Boolean, replace: Boolean },

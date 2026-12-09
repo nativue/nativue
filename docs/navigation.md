@@ -282,6 +282,41 @@ import { Drawer } from '@nativue/core/router'
 </Drawer>
 ```
 
+## Protected routes and redirects
+
+`<Stack.Protected :guard>` (and `<Tabs.Protected>`, `<Drawer.Protected>`) keeps the screens declared
+in it out while its guard is falsy (`false`, or a `null` session): opening one does nothing (a link or
+a deep link included), a tab or drawer item isn't shown, and an open one leaves when the guard turns
+falsy. A stack whose first screen leaves starts again at the app's first route, or its first allowed
+one; a hidden tab or drawer item starts over when it shows again. Opening a route right after changing
+its guard, in the same function, works.
+
+```vue
+<!-- app/_layout.vue -->
+<script setup lang="ts">
+import { Stack } from '@nativue/core/router'
+import { isSignedIn } from '@/lib/session'
+</script>
+
+<template>
+  <Stack>
+    <Stack.Protected :guard="isSignedIn">
+      <Stack.Screen name="(app)" />
+    </Stack.Protected>
+    <Stack.Protected :guard="!isSignedIn">
+      <Stack.Screen name="sign-in" />
+    </Stack.Protected>
+  </Stack>
+</template>
+```
+
+Signing in then swaps the screens: `sign-in` leaves and `(app)` opens, with no navigation code. A
+protected layout (`(app)`) protects every route in its folder.
+
+`<Redirect href="/login" />` in a screen goes there in its place each time it's shown: for an old path,
+or a screen that needs something first. The first screen of a stack or a tab stays under it, as nothing
+can take its place.
+
 ## Navigating
 
 From a template, with `<Link>`, which is a [`Pressable`](components/pressable.md):
@@ -298,11 +333,11 @@ import { Link } from '@nativue/core/router'
 </template>
 ```
 
-| Prop      | Description               |
-| --------- | ------------------------- |
-| `href`    | where to go               |
-| `push`    | always opens a new screen |
-| `replace` | swaps the current screen  |
+| Prop      | Description                                                          |
+| --------- | -------------------------------------------------------------------- |
+| `href`    | where to go                                                          |
+| `push`    | always opens a new screen                                            |
+| `replace` | swaps the current screen, or goes back to the route if it's below it |
 
 Without `push` or `replace`, a `Link` navigates: it goes back to the route if it's already in the
 stack, or opens it otherwise.
@@ -314,7 +349,7 @@ import { router } from '@nativue/core/router'
 
 router.push('/items/42') // opens a new screen
 router.navigate('/items/42') // goes back to it if it's in the stack, or opens it
-router.replace('/login') // swaps the current screen
+router.replace('/login') // swaps the current screen (or goes back to /login if it's below)
 router.back() // closes the current screen, or a modal
 router.canGoBack() // whether back() has somewhere to go
 router.dismissAll() // back to the first screen of the stack
