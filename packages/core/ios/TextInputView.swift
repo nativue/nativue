@@ -75,9 +75,10 @@ final class TextInputView: UITextField {
         didSet { updatePlaceholder() }
     }
 
-    // Limitation: A value JS sets on purpose that equals text typed earlier in the same editing session is
-    // ignored too; tag each change with a counter if that ever matters.
-    private var textsSentToJavaScript: Set<String> = []
+    /// How many changes this field has sent to JS.
+    private(set) var eventCount = 0
+    /// Changes made from JS aren't sent back as typing.
+    private(set) var isSettingTextFromJavaScript = false
 
     init() {
         super.init(frame: .zero)
@@ -130,20 +131,25 @@ final class TextInputView: UITextField {
         if isFirstResponder { reloadInputViews() }
     }
 
-    func recordTextSentToJavaScript() {
-        textsSentToJavaScript.insert(text ?? "")
+    func nextEventCount() -> Int {
+        eventCount += 1
+
+        return eventCount
     }
 
-    func endEditingSession() {
-        textsSentToJavaScript.removeAll()
-    }
+    /// JS sets a value with the number of changes it had seen. Fewer than this field sent: the user typed
+    /// since, and it's a late echo of older text (v-model, :value), ignored. Otherwise it's applied, a value
+    /// typed before included (clearing after send), and the keyboard is told, so the word it was composing
+    /// and its suggestions don't come back into the new text.
+    func setTextFromJavaScript(_ newText: String, seenEventCount: Int) {
+        guard seenEventCount >= eventCount, newText != text else { return }
 
-    /// JS echoes every keystroke back (v-model / :value). A late echo would overwrite characters typed
-    /// meanwhile, so values this field already sent are ignored; only real changes from JS are applied.
-    func setTextFromJavaScript(_ newText: String) {
-        guard newText != text, !textsSentToJavaScript.contains(newText) else { return }
-
+        isSettingTextFromJavaScript = true
+        unmarkText()
+        inputDelegate?.textWillChange(self)
         text = newText
+        inputDelegate?.textDidChange(self)
+        isSettingTextFromJavaScript = false
     }
 }
 

@@ -75,6 +75,8 @@ interface Node {
   /** <TextInput v-model.trim>: its modifiers, and the text typed last. */
   modelModifiers?: ModelModifiers
   typedText?: string
+  /** How many changes the native field had sent when JS got its text: a value set goes with it. */
+  seenEventCount?: number
   /** A drawn view's style from its own props (<svg width height>): under its class and style. */
   baseStyle?: Style
   /** <Button title>, for the dev tools to find it by what it says. */
@@ -587,6 +589,8 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
     // :on-pan="..." (v-bind, used for Animated.event) arrives kebab-case.
     else if (isEventProp(camelize(key))) {
       patchEventHandler(element, camelize(key), previousValue, nextValue, component ?? null)
+    } else if (key === 'value' && element.type === 'TextInput') {
+      native.setProp(element.id, 'value', textInputValue(element, nextValue))
     } else {
       if (key === 'title') element.title = nextValue ?? undefined
       native.setProp(element.id, camelize(key), nativePropValue(key, nextValue) ?? null) // keyboard-type -> keyboardType
@@ -610,6 +614,7 @@ globalThis.__dispatch = (nodeId, eventName, payload) => {
   }
 
   updateFocus(nodeId, eventName)
+  if (eventName === 'changetext') payload = receiveTypedText(nodeId, payload)
 
   const handlers = eventHandlersByNodeId[nodeId]
   if (!handlers) return
@@ -621,6 +626,24 @@ globalThis.__dispatch = (nodeId, eventName, payload) => {
 // One call per layout pass: the handlers' changes then render together, once.
 globalThis.__layoutsChanged = (layouts) => {
   for (const { id, ...layout } of layouts) globalThis.__dispatch(id, 'layout', layout)
+}
+
+// A field's change comes as { text, eventCount }: handlers get the text, and the count goes back with the
+// next value JS sets, so native tells a late echo of older text from a value set on purpose.
+function receiveTypedText(nodeId: number, payload: unknown): unknown {
+  if (typeof payload !== 'object' || payload === null) return payload
+
+  const { text, eventCount } = payload as { text: string; eventCount: number }
+  const textInput = textInputsById.get(nodeId)
+
+  if (textInput) textInput.seenEventCount = eventCount
+
+  return text
+}
+
+// What native gets for a <TextInput>'s value: the text and how many of its changes JS had seen.
+function textInputValue(element: Node, value: unknown) {
+  return { text: String(value ?? ''), eventCount: element.seenEventCount ?? 0 }
 }
 
 // v-model's modifiers, as on the web: .lazy updates when editing ends rather than on every keystroke;
@@ -704,13 +727,13 @@ export const Keyboard = {
 export const vModelText: Directive<Node> = {
   created(element, { value, modifiers }) {
     element.modelModifiers = modifiers
-    native.setProp(element.id, 'value', nativeModelValue(value))
+    native.setProp(element.id, 'value', nativeModelValue(element, value))
   },
 
   beforeUpdate(element, { value, oldValue, modifiers }) {
     if (value === oldValue || showsModelValue(element, value, modifiers)) return
 
-    native.setProp(element.id, 'value', nativeModelValue(value))
+    native.setProp(element.id, 'value', nativeModelValue(element, value))
   },
 }
 
@@ -721,8 +744,8 @@ function showsModelValue(element: Node, value: unknown, modifiers: ModelModifier
 }
 
 // A <TextInput> shows text, so a v-model.number's number goes as text; a <Switch> takes its boolean.
-function nativeModelValue(value: unknown): unknown {
-  return typeof value === 'number' ? String(value) : (value ?? '')
+function nativeModelValue(element: Node, value: unknown): unknown {
+  return element.type === 'TextInput' ? textInputValue(element, value) : value
 }
 
 const rootNode: Node = { id: 0, type: 'root', parent: null, children: [], text: '' }

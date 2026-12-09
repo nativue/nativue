@@ -699,11 +699,11 @@ assert.equal(inputBorderColor(), processColor('#0e9f84'))
 globalThis.__dispatch(nameInputId, 'blur')
 await settle()
 assert.equal(inputBorderColor(), processColor('transparent'))
-assert.equal(viewsById[nameInputId].props.value, '')
-globalThis.__dispatch(nameInputId, 'changetext', 'Ana ')
+assert.deepEqual(viewsById[nameInputId].props.value, { text: '', eventCount: 0 })
+globalThis.__dispatch(nameInputId, 'changetext', { text: 'Ana ', eventCount: 1 })
 await settle()
 assert.ok(renderedTexts(componentsId).includes('Hello, Ana 👋')) // v-model.trim
-assert.equal(viewsById[nameInputId].props.value, '') // the field keeps what was typed
+assert.equal(viewsById[nameInputId].props.value.text, '') // the field keeps what was typed
 
 // return-key-type="next": submitting the email focuses the password, through its template ref.
 const [, emailInputId, passwordInputId] = renderedViewIds(componentsId).filter(
@@ -863,7 +863,12 @@ const firstRowText = () => {
   return renderedTexts(viewsById[swipeableId].children[2])[0]
 }
 
-globalThis.__dispatch(listInputId, 'changetext', 'Buy milk')
+// Typed, emptied, typed again, then cleared on add: the empty value goes with the count of changes JS
+// saw, so native applies it though the field was empty before in the same editing session.
+for (const [eventCount, text] of ['draft', '', 'Buy milk'].entries()) {
+  globalThis.__dispatch(listInputId, 'changetext', { text, eventCount: eventCount + 1 })
+  await settle()
+}
 // The add button holds only a plus icon.
 press(
   findViewId(
@@ -874,7 +879,7 @@ press(
   ),
 )
 await settle()
-assert.equal(viewsById[listInputId].props.value, '')
+assert.deepEqual(viewsById[listInputId].props.value, { text: '', eventCount: 3 })
 assert.equal(firstRowText(), 'Buy milk')
 
 // Return key (submitEditing) adds too.
