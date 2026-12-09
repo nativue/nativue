@@ -1,7 +1,7 @@
 // SVGs as design tools export them, handled when the app is built: a <style> inside an <svg> styles the
 // elements its rules select (Vue leaves <style> out of templates), and a .svg file imports as a component.
 import { readFileSync } from 'node:fs'
-import { parse } from 'vue/compiler-sfc'
+import { MagicString, parse } from 'vue/compiler-sfc'
 
 // The suffix that hands an imported .svg to Vue's plugin, as a component.
 const COMPONENT_SUFFIX = '.vue'
@@ -35,7 +35,7 @@ export default function svgVitePlugin() {
     transform(code, id) {
       if (!id.endsWith('.vue') || !code.includes('<style', code.indexOf('<svg'))) return null
 
-      return inlineSvgStyles(code)
+      return inlineSvgStyles(code, id)
     },
   }
 }
@@ -53,7 +53,7 @@ function svgMarkup(text) {
  * ranks them. Selectors: tags, .classes and #ids, combined and nested ("g .cls-1"). Only static
  * class and id attributes match, as design tools write them.
  */
-export function inlineSvgStyles(code) {
+export function inlineSvgStyles(code, id) {
   const template = parse(code).descriptor.template
   if (!template?.ast) return null
 
@@ -83,12 +83,19 @@ export function inlineSvgStyles(code) {
 
   if (edits.length === 0) return null
 
-  return edits
-    .sort((first, second) => second.start - first.start)
-    .reduce(
-      (result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end),
-      code,
-    )
+  // With a source map, so errors and the debugger still point at the .vue file's lines.
+  const output = new MagicString(code)
+
+  for (const { start, end, text } of edits) {
+    if (start === end) output.appendLeft(start, text)
+    else if (text) output.update(start, end, text)
+    else output.remove(start, end)
+  }
+
+  // With its content: an imported .svg's id names no file on disk to read it from.
+  const map = output.generateMap({ source: id, hires: true, includeContent: true })
+
+  return { code: output.toString(), map }
 }
 
 function elementsIn(node, predicate) {
