@@ -408,6 +408,22 @@ final class Bridge {
             }
         }
 
+        define("alert") { [unowned self] arguments in
+            let (callId, owner) = (int(arguments[0]), runtime)
+            let (title, message) = (arguments[1] as? String, arguments[2] as? String)
+            let buttons = arguments[3] as? [[String: Any]] ?? []
+
+            DispatchQueue.main.async { [unowned self] in
+                let alert = Alerts.controller(title: title, message: message, buttons: buttons) { [unowned self] index in
+                    finishAsyncFunction(callId, owner: owner, value: index, error: nil)
+                }
+
+                Alerts.present(alert, over: { [unowned self] in pluginRegistry.topViewController }) { [unowned self] error in
+                    finishAsyncFunction(callId, owner: owner, value: nil, error: error)
+                }
+            }
+        }
+
         define("setStatusBar") { [unowned self] arguments in
             let (style, hidden) = (string(arguments[0]), arguments[1] as? Bool ?? false)
 

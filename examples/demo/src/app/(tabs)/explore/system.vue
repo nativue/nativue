@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Linking, NativeError, Platform, ref, type StatusBarStyle } from 'vue'
+import { Alert, Linking, NativeError, Platform, ref, type StatusBarStyle } from 'vue'
 import { Stack } from '@nativue/core/router'
 import Page from '@/components/Page.vue'
 import Section from '@/components/Section.vue'
@@ -16,6 +16,22 @@ const styles: StatusBarStyle[] = ['auto', 'light', 'dark']
 const linkStatus = ref('')
 const statusBarStyle = ref<StatusBarStyle>('auto')
 const isStatusBarHidden = ref(false)
+const alertResult = ref('')
+
+// Async: Alert.alert waits for it.
+async function deletePhoto() {
+  await new Promise<void>((resolve) => setTimeout(() => resolve(), 100))
+  alertResult.value = 'Deleted'
+}
+
+async function showAlert() {
+  alertResult.value = ''
+  await Alert.alert('Delete the photo?', "It can't be undone.", [
+    { text: 'Cancel', style: 'cancel', onPress: () => (alertResult.value = 'Kept') },
+    { text: 'Delete', style: 'destructive', onPress: deletePhoto },
+  ])
+  alertResult.value += ', and the alert is done'
+}
 
 async function open(url: string) {
   linkStatus.value = ''
@@ -36,6 +52,11 @@ async function open(url: string) {
 
     <Section title="Platform">
       <Text class="text-slate-900 dark:text-white">{{ Platform.OS }} {{ Platform.Version }}</Text>
+    </Section>
+
+    <Section title="Alert" footer="Alert.alert: the system's alert, with its buttons' styles.">
+      <Button title="Show an alert" @press="showAlert" />
+      <Text v-if="alertResult" class="text-slate-500">{{ alertResult }}</Text>
     </Section>
 
     <Section title="Links" footer="Linking.openURL opens the app that handles the URL.">

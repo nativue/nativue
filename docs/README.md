@@ -12,7 +12,7 @@ New to nativue? Start with [Getting started](getting-started.md).
   deep links
 - [Animations and gestures](animations.md): `Animated`, pan, pinch and rotate, `LayoutAnimation`
 - [Accessibility](accessibility.md): VoiceOver and TalkBack, `role` and `aria-*`, `AccessibilityInfo`
-- [APIs](apis.md): `AsyncStorage`, `fetch`, `Platform`, `Linking`, `SplashScreen`, `Appearance`,
+- [APIs](apis.md): `AsyncStorage`, `fetch`, `Platform`, `Linking`, `Alert`, `SplashScreen`, `Appearance`,
   `Keyboard`, `Dimensions`, `useWindowDimensions`, `useSafeAreaInsets`, timers
 - [Packages](packages.md): SVG, icons, Tailwind, haptics, clipboard, SQLite, and writing a package with native code
 

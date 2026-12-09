@@ -108,7 +108,8 @@ Import the runtime from `vue`: `ref`, `computed`, `StyleSheet`, `Animated`, `Lay
 `Platform`, `AsyncStorage`, `Keyboard`, `Dimensions`, `useWindowDimensions`, `useSafeAreaInsets`
 (the screen's `{ top, right, bottom, left }`, live, for floating buttons), `useColorScheme`,
 `AccessibilityInfo`, `requireNativeFunction`, `addNativeListener`, `onOpenURL`, `AppState`,
-`NativeError`, `usePermission`, `openSettings`, `Linking`, `SplashScreen`.
+`NativeError`, `usePermission`, `openSettings`, `Linking`, `SplashScreen`, `Alert` (`Alert.alert(title,
+message, [{ text, style: 'cancel' | 'destructive', onPress }])`, the system's alert).
 
 - `Linking.openURL(url)` opens a link in the app that handles it (`https:`, `tel:`, `mailto:`,
   `https://wa.me/…`); it rejects with `ERR_UNAVAILABLE` when no app does.

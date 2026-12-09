@@ -60,6 +60,9 @@ const statusBarCalls = []
 // The tab bars whose selected tab a custom bar tapped again.
 const reselectedTabBarIds = []
 const openedURLs = []
+// The alerts shown, and the button the user presses in the next one (its index; -1 dismisses it).
+const shownAlerts = []
+let nextAlertAnswer = 1
 // The watches @nativue/location started and stopped, as [name, watchId, options?].
 const locationCalls = []
 const POSITION = {
@@ -320,6 +323,10 @@ globalThis.__native = {
   setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
   reselectTab: (id) => reselectedTabBarIds.push(id),
   keepSplashScreen: () => {},
+  alert: (callId, title, message, buttons, cancelable) => {
+    shownAlerts.push({ title, message, buttons, cancelable })
+    resolvesWith(nextAlertAnswer)(callId)
+  },
   openURL: (callId, url) => {
     openedURLs.push(url)
     resolvesWith(!url.startsWith('nativue-missing-app:'))(callId)
@@ -2146,6 +2153,31 @@ assert.deepEqual(
 // System: Platform.Version, Linking.openURL, and <StatusBar> while its screen is focused.
 const systemId = await open('explore/system')
 await settle()
+
+// Alert.alert: the buttons go to native with their styles; the pressed one's onPress runs, and a dismissed
+// alert runs the cancel button's.
+press(buttonTitled('Show an alert', systemId))
+await settle()
+await settle()
+assert.deepEqual(shownAlerts.at(-1), {
+  title: 'Delete the photo?',
+  message: "It can't be undone.",
+  buttons: [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete', style: 'destructive' },
+  ],
+  cancelable: true,
+})
+// The Delete button's onPress is async: Alert.alert resolves once it's done.
+await new Promise((resolve) => setTimeout(resolve, 150))
+await settle()
+assert.ok(renderedTexts(systemId).includes('Deleted, and the alert is done'))
+nextAlertAnswer = -1
+press(buttonTitled('Show an alert', systemId))
+await settle()
+await settle()
+assert.ok(renderedTexts(systemId).includes('Kept, and the alert is done'))
+nextAlertAnswer = 1
 assert.ok(renderedTexts(systemId).includes('ios 18.2'))
 assert.deepEqual(statusBarCalls.at(-1), ['auto', false])
 press(pressableContaining('light', systemId))
@@ -2174,6 +2206,15 @@ const renderError = reportedErrors.at(-1)
 assert.match(renderError.message, /^TypeError/)
 assert.ok(renderError.details.startsWith('render function\n'))
 assert.ok(renderError.details.includes('  in src/app/(tabs)/explore/errors.vue\n'))
+
+// An alert button's onPress that fails reaches the error screen too, though nothing awaits the alert.
+nextAlertAnswer = 0
+press(pressableContaining("Throw in an alert's button", errorsId))
+await settle()
+await settle()
+assert.equal(reportedErrors.at(-1).message, 'Error: The draft could not be saved')
+assert.ok(reportedErrors.at(-1).details.startsWith('Alert: the "Save" button\'s onPress'))
+nextAlertAnswer = 1
 
 // ---------- Source maps ----------
 

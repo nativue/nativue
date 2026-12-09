@@ -395,6 +395,25 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         put("safeAreaInsets") { _ -> windowSafeAreaInsets }
         put("platform") { _ -> "android" }
         put("platformVersion") { _ -> Build.VERSION.SDK_INT }
+        put("alert", asyncCall { arguments, promise ->
+            val (title, message) = arguments[0] as? String to arguments[1] as? String
+            val buttons = (arguments[2] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+            val isCancelable = arguments[3] != false
+
+            mainHandler.post {
+                // A dialog shown as the app closes would crash it.
+                if (activity.isFinishing || activity.isDestroyed) {
+                    return@post promise.reject("ERR_UNAVAILABLE", "The app is closing: there's no screen to show the alert on")
+                }
+
+                // The window's token can still be gone (mid-transition): no alert then, rather than a crash.
+                try {
+                    Alerts.show(activity, title, message, buttons, isCancelable) { index -> promise.resolve(index) }
+                } catch (error: RuntimeException) {
+                    promise.reject("ERR_UNAVAILABLE", "There's no screen to show the alert on: ${error.message}")
+                }
+            }
+        })
         put("openURL", asyncCall { arguments, promise ->
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(arguments[0] as String))
 

@@ -1,6 +1,6 @@
 <!-- Each button breaks the app on purpose, to show the error screen of development builds. -->
 <script setup lang="ts">
-import { computed, ref, StyleSheet } from 'vue'
+import { Alert, computed, ref, StyleSheet } from 'vue'
 import { Stack } from '@nativue/core/router'
 import Page from '@/components/Page.vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
@@ -22,6 +22,12 @@ const styles = computed(() =>
 
 function throwInHandler() {
   throw new Error('Something went wrong in a press handler')
+}
+
+function throwInAlertButton() {
+  Alert.alert('Save the draft?', undefined, [
+    { text: 'Save', onPress: () => Promise.reject(new Error('The draft could not be saved')) },
+  ])
 }
 
 function throwInTimer() {
@@ -49,6 +55,11 @@ function breakRender() {
       </Text>
       <PrimaryButton title="Throw in a press handler" :tint="colors.red" @press="throwInHandler" />
       <PrimaryButton title="Throw in a timer" :tint="colors.orange" @press="throwInTimer" />
+      <PrimaryButton
+        title="Throw in an alert's button"
+        :tint="colors.pink"
+        @press="throwInAlertButton"
+      />
     </Section>
 
     <Section title="Render" footer="After this one, tap Reload to bring the screen back.">

@@ -215,6 +215,44 @@ try {
 
 URLs that open the app itself go through [`onOpenURL` and the router](navigation.md#deep-links).
 
+## Alert
+
+`Alert.alert(title, message?, buttons?, options?)` shows the system's alert: `UIAlertController` on iOS,
+the system dialog on Android. Without buttons, it has an OK one.
+
+```ts
+import { Alert } from 'vue'
+
+Alert.alert('Delete the photo?', "It can't be undone.", [
+  { text: 'Cancel', style: 'cancel' },
+  { text: 'Delete', style: 'destructive', onPress: deletePhoto },
+])
+```
+
+| Button field | Description                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `text`       | what it says                                                                                |
+| `style`      | `'default'`, `'cancel'` (bold on iOS, Android's dismissive button) or `'destructive'` (red) |
+| `onPress`    | runs when it's pressed; it can be async                                                     |
+
+On Android, a tap outside the alert or back dismisses it, unless `{ cancelable: false }`: that runs
+the cancel button's `onPress`, and the options' `onDismiss`, as does an alert that goes away without a
+button (on iOS, when the modal it's over closes). More than three buttons show as a list under the
+message.
+
+`Alert.alert` returns a promise that resolves once the alert closes and the pressed button's `onPress`
+has finished, an async one included; it rejects with `ERR_UNAVAILABLE` when there's no screen to show
+the alert on (the app is closing). An error in `onPress` goes to the error screen, as an event
+handler's does: catch it in `onPress` to handle it.
+
+```ts
+await Alert.alert('Delete the photo?', undefined, [
+  { text: 'Cancel', style: 'cancel' },
+  { text: 'Delete', style: 'destructive', onPress: () => api.deletePhoto(id) },
+])
+router.back() // once the photo is deleted, or the alert cancelled
+```
+
 ## SplashScreen
 
 The splash screen (`splash` in [`nativue.config.ts`](app-config.md)) stays until the first screen has
