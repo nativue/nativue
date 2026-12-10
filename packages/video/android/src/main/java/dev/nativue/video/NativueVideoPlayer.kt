@@ -87,6 +87,8 @@ class NativueVideoPlayer(
         val mediaSource = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, httpDataSource))
             .createMediaSource(MediaItem.fromUri(source.uri))
 
+        // Still true once the last one played to the end: the new one would start on its own.
+        player.playWhenReady = player.playWhenReady && player.playbackState != Player.STATE_ENDED
         player.setMediaSource(mediaSource)
         player.prepare()
         sendStatus("loading")
