@@ -306,6 +306,10 @@ function vueHotUpdates(sendToApps) {
 // Vite's full bundle mode builds the app and, on save, a patch with the changed modules. Each app
 // runtime is a Vite client: the dev server speaks Vite's protocol for it and relays updates over SSE.
 async function dev() {
+  // Stopping is how the dev server ends, so not a failure npm reports; exiting runs the exit handler,
+  // which stops the app builds, where a signal's default death wouldn't.
+  for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM']) process.on(signal, () => process.exit(0))
+
   const connectedApps = new Set()
   // A source map, read once until the code changes: every message to the apps is a reload, an update
   // or a keepalive.
@@ -602,14 +606,15 @@ async function dev() {
 
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true)
-    process.stdin.on('data', (key) => {
-      if (key[0] === 3) process.exit(130) // ctrl+c, which raw mode turns into a key (exit stops the builds)
-
-      const pressed = key.toString().toLowerCase()
-
-      if (pressed === 'r') reloadApps()
-      if (pressed === 'i') openApp('ios')
-      if (pressed === 'a') openApp('android')
+    // Keys come in chunks: a slow terminal can send several together.
+    process.stdin.on('data', (keys) => {
+      for (const key of keys.toString().toLowerCase()) {
+        // ctrl+c and ctrl+d, which raw mode turns into keys.
+        if (key === '\x03' || key === '\x04') process.exit(0)
+        if (key === 'r') reloadApps()
+        if (key === 'i') openApp('ios')
+        if (key === 'a') openApp('android')
+      }
     })
   }
 
