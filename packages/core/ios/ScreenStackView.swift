@@ -150,7 +150,13 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
     private func setScreens(_ group: [ScreenController], in navigationController: UINavigationController) {
         guard !navigationController.viewControllers.elementsEqual(group, by: ===) else { return }
 
-        let animated = !navigationController.viewControllers.isEmpty && window != nil
+        // The screen coming in, or the top one going out.
+        let oldTop = navigationController.viewControllers.last
+        let movingScreen = (group.last.map { screen in !navigationController.viewControllers.contains(screen) } ?? false)
+            ? group.last
+            : oldTop as? ScreenController
+        let animated = !navigationController.viewControllers.isEmpty && window != nil && movingScreen?.animation != "none"
+
         navigationController.setViewControllers(group, animated: animated)
     }
 
@@ -183,9 +189,11 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
 
     private func dismissModals(from index: Int) {
         let presenter = modalNavigationControllers[index].presentingViewController
+        // UIKit animates the top one.
+        let animated = (modalNavigationControllers.last?.viewControllers.first as? ScreenController)?.animation != "none"
         modalNavigationControllers.removeSubrange(index...)
 
-        changePresentation { completion in presenter?.dismiss(animated: true, completion: completion) }
+        changePresentation { completion in presenter?.dismiss(animated: animated, completion: completion) }
     }
 
     private func presentModal(_ group: [ScreenController]) {
@@ -202,12 +210,13 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         modalNavigationController.isModalInPresentation = Self.isModalLocked(group)
         modalNavigationController.modalPresentationStyle =
             Self.modalPresentationStyles[group[0].stackPresentation] ?? .automatic
+        modalNavigationController.modalTransitionStyle = group[0].animation == "fade" ? .crossDissolve : .coverVertical
         modalNavigationController.presentationController?.delegate = self
         group[0].applySheetDetents()
         modalNavigationControllers.append(modalNavigationController)
 
         changePresentation { completion in
-            presenter.present(modalNavigationController, animated: true, completion: completion)
+            presenter.present(modalNavigationController, animated: group[0].animation != "none", completion: completion)
         }
     }
 
@@ -351,6 +360,20 @@ final class ScreenStackView: UIView, ScreenContainer, UINavigationControllerDele
         })
     }
 
+    func navigationController(
+        _ navigationController: UINavigationController,
+        animationControllerFor operation: UINavigationController.Operation,
+        from fromViewController: UIViewController,
+        to toViewController: UIViewController
+    ) -> UIViewControllerAnimatedTransitioning? {
+        let isPush = operation == .push
+        guard let screen = (isPush ? toViewController : fromViewController) as? ScreenController,
+              screen.hasCustomTransition
+        else { return nil }
+
+        return ScreenTransition(animation: screen.animation, isPush: isPush)
+    }
+
     /// Screens of this navigation controller's group that left it without JS asking were popped natively.
     func navigationController(
         _ navigationController: UINavigationController,
@@ -451,6 +474,7 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
         let topScreen = navigationController.topViewController as? ScreenController
 
         if topScreen.map(hasNestedStackThatCanGoBack) == true || topScreen?.gestureEnabled == false { return false }
+        if topScreen?.hasCustomTransition == true { return false }
 
         // A screen that prevents its removal stays: the swipe asks, as the back button does.
         if let topScreen, topScreen.preventsRemove {
@@ -510,5 +534,47 @@ private final class SwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
         }
 
         return false
+    }
+}
+
+/// A push in, or a pop out, of a screen with its own `animation`: fade, slideFromBottom or slideFromLeft.
+private final class ScreenTransition: NSObject, UIViewControllerAnimatedTransitioning {
+    private let animation: String
+    private let isPush: Bool
+
+    init(animation: String, isPush: Bool) {
+        self.animation = animation
+        self.isPush = isPush
+    }
+
+    func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { 0.35 }
+
+    func animateTransition(using context: UIViewControllerContextTransitioning) {
+        guard let fromView = context.view(forKey: .from), let toView = context.view(forKey: .to),
+              let toViewController = context.viewController(forKey: .to)
+        else { return context.completeTransition(!context.transitionWasCancelled) }
+
+        let container = context.containerView
+        let movingView = isPush ? toView : fromView
+        let offscreen = offscreenTransform(in: container.bounds)
+
+        toView.frame = context.finalFrame(for: toViewController)
+        if isPush { container.addSubview(toView) } else { container.insertSubview(toView, belowSubview: fromView) }
+
+        if animation == "fade" { movingView.alpha = isPush ? 0 : 1 } else if isPush { movingView.transform = offscreen }
+
+        UIView.animate(withDuration: transitionDuration(using: context), delay: 0, options: .curveEaseInOut) { [self] in
+            if animation == "fade" { movingView.alpha = isPush ? 1 : 0 } else { movingView.transform = isPush ? .identity : offscreen }
+        } completion: { _ in
+            movingView.alpha = 1
+            movingView.transform = .identity
+            context.completeTransition(!context.transitionWasCancelled)
+        }
+    }
+
+    private func offscreenTransform(in bounds: CGRect) -> CGAffineTransform {
+        animation == "slideFromBottom"
+            ? CGAffineTransform(translationX: 0, y: bounds.height)
+            : CGAffineTransform(translationX: -bounds.width, y: 0)
     }
 }

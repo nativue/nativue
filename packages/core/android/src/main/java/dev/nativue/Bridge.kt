@@ -1040,6 +1040,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
 
+            "animation" -> (view as? ScreenView)?.animation = value as? String ?: "default"
+
             "sheetDetents" -> (view as? ScreenView)?.sheetDetents =
                 (value as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }?.ifEmpty { null } ?: listOf(1f)
 

@@ -94,6 +94,8 @@ export interface ScreenOptions {
   /** In the header on iOS; behind a search button on Android. */
   headerSearchBar?: HeaderSearchBarOptions
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
+  /** How the screen comes in and goes out. 'default': the platform's, for its presentation. */
+  animation?: 'default' | 'none' | 'fade' | 'slideFromBottom' | 'slideFromRight' | 'slideFromLeft'
   /**
    * A formSheet's heights, as fractions of its full height (0.5 for half): it opens at the smallest and is
    * dragged between them. [1] by default.
@@ -889,6 +891,7 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
       !options.presentation || options.presentation === 'card' ? 'push' : options.presentation,
     headerBackTitle: options.headerBackTitle,
     sheetDetents: validSheetDetents(options.sheetDetents),
+    animation: options.animation ?? 'default',
     gestureEnabled: options.gestureEnabled ?? true,
     headerTintColor: optionalColor(options.headerTintColor),
     headerRightItems: headerItems(options.headerRight),

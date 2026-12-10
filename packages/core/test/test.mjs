@@ -1046,6 +1046,14 @@ press(pressableContaining('Dismiss', topRootScreenId()))
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// A page's animation option reaches its native screen.
+press(buttonTitled('Push with fade', navigationId))
+await settle()
+assert.equal(viewsById[topExploreScreenId()].props.animation, 'fade')
+globalThis.__dispatch(topExploreScreenId(), 'dismissed')
+await settle()
+assert.equal(topExploreScreenId(), navigationId)
+
 // A formSheet's sheetDetents reach native as they are.
 press(buttonTitled('Open a half-height sheet', navigationId))
 await settle()

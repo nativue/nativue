@@ -92,6 +92,8 @@ Import navigation from `@nativue/core/router`:
 - `<Stack.Screen :options="{ title: 'Item' }" />` inside a screen sets its header; in a layout,
   `<Stack.Screen name="modal" :options="{ presentation: 'modal' }" />` sets a route's options.
   `gestureEnabled: false` turns off iOS's swipe back from a screen (mid-checkout, say).
+  `animation: 'fade'` (or `'none'`, `'slideFromBottom'`, `'slideFromLeft'`) changes how a screen comes in
+  and goes out.
   `headerSearchBar: { placeholder, onChangeText }` adds a search bar to the header (behind a search
   button on Android).
   `presentation: 'formSheet'` with `sheetDetents: [0.5, 1]` opens a sheet at half the screen, dragged
