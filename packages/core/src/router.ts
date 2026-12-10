@@ -875,7 +875,6 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
   }
 }
 
-// Fractions in (0, 1], once each; [1] when none is left.
 function validSheetDetents(fractions: number[] = []): number[] {
   const validFractions = [...new Set(fractions.map((fraction) => Math.min(fraction, 1)))].filter(
     (fraction) => fraction > 0,
@@ -884,7 +883,6 @@ function validSheetDetents(fractions: number[] = []): number[] {
   return validFractions.length > 0 ? validFractions : [1]
 }
 
-// A page shows a header unless its options hide it; a nested layout brings its own.
 function isHeaderShown(entry: Entry, options: ScreenOptions): boolean {
   return options.headerShown ?? entry.node.type === 'page'
 }

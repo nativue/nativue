@@ -147,7 +147,6 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
 
     private var detentIndex = 0
 
-    /** Only a formSheet stops at other heights. */
     private val activeDetents: List<Float>
         get() = if (stackPresentation == "formSheet") sheetDetents else listOf(1f)
 
@@ -161,7 +160,6 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
     /** Pixels from the stack's top a sheet stops at, at its largest: below the status bar. */
     var sheetTopLimit = 0f
 
-    /** The bridge lays the screen out again: a new detent moves its top. */
     var onNeedsLayout: () -> Unit = {}
 
     /**
@@ -209,7 +207,6 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
         (background as? GradientDrawable ?: GradientDrawable().also { background = it }).setColor(ThemeColors.surface)
     }
 
-    /** Stops a sheet settling on a detent, whichever of its screens was dragged: it's leaving or changing. */
     fun stopSheetSettling() {
         ownSheetDrag.cancelSettling()
         isSettlingOnDetent = false
@@ -244,7 +241,6 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
 
     private fun owner(): ScreenView = sheetOwner ?: this
 
-    /** Where its sheet is, on the top it's laid out at. */
     private fun followSheet() {
         val owner = sheetOwner ?: return
         val position = owner.sheetPosition
@@ -361,7 +357,6 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
     }
 }
 
-/** A sheet's handle: a short rounded bar, where it's dragged from. */
 class DragHandle(context: Context) : View(context), ThemeAware {
     init {
         background = GradientDrawable().apply { cornerRadius = dp(2f).toFloat() }
@@ -452,7 +447,6 @@ class SheetDrag(
         return distance > touchSlop && distance > abs(event.rawX - startX)
     }
 
-    /** Moved by a scroll view's drag (nested scrolling) since it began. */
     private var hasSharedDragMoved = false
 
     fun beginSharedDrag() {
