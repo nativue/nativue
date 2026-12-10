@@ -1,5 +1,6 @@
 // The catalog shown on the Explore tab: one entry per page in app/(tabs)/explore.
 import type { Component } from 'vue'
+import type { Href } from '@nativue/core/router'
 import {
   BellIcon,
   BlendIcon,
@@ -32,7 +33,7 @@ import {
 import { colors } from './theme'
 
 export interface Demo {
-  href: string
+  href: Href
   title: string
   subtitle: string
   icon: Component

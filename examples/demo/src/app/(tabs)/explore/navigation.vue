@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, StyleSheet } from 'vue'
 import {
+  Link,
   Stack,
   useFocusEffect,
   useParams,
@@ -31,6 +32,8 @@ const styles = computed(() =>
   StyleSheet.create({
     counter: { fontSize: 48, fontWeight: '800', color: colors.green, textAlign: 'center' },
     code: { fontSize: 15, fontWeight: '600', color: colors.text },
+    link: { paddingVertical: 8 },
+    linkText: { fontSize: 17, color: colors.blue },
   }),
 )
 </script>
@@ -86,6 +89,9 @@ const styles = computed(() =>
     <Section title="Deep links" footer="The same path works as a URL from anywhere on the device.">
       <Text :style="styles.code">nativue://explore/gestures</Text>
       <Button title="Navigate to it" @press="router.navigate('/explore/gestures')" />
+      <Link href="https://nativue.dev" :style="styles.link">
+        <Text :style="styles.linkText">A Link to a website opens it outside the app</Text>
+      </Link>
     </Section>
 
     <Section

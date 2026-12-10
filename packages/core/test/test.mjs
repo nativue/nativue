@@ -1063,6 +1063,12 @@ globalThis.__dispatch(topRootScreenId(), 'dismissed')
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// A <Link> to a URL with a scheme opens it outside the app.
+press(pressableContaining('A Link to a website opens it outside the app', navigationId))
+await settle()
+assert.equal(openedURLs.at(-1), 'https://nativue.dev')
+assert.equal(topExploreScreenId(), navigationId)
+
 // usePathname and useSegments follow the route; router.setParams changes the focused screen's params.
 assert.ok(renderedTexts(navigationId).includes('/explore/navigation'))
 assert.ok(renderedTexts(navigationId).includes('(tabs) / explore / navigation'))
@@ -2441,7 +2447,7 @@ assert.deepEqual(statusBarCalls.at(-1), ['light', false])
 press(pressableContaining('An app that isn’t installed', systemId))
 await settle()
 await settle()
-assert.deepEqual(openedURLs, ['nativue-missing-app://open'])
+assert.equal(openedURLs.at(-1), 'nativue-missing-app://open')
 assert.ok(
   renderedTexts(systemId).includes('ERR_UNAVAILABLE: No app can open nativue-missing-app://open'),
 )
