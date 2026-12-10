@@ -27,6 +27,8 @@ class Debugger internal constructor(
     // The domains DevTools enabled: a new runtime's agent enables them without its commands.
     private var enablesRuntime = false
     private var enablesDebugger = false
+    /** DevTools' messages while no runtime is attached (a reload): the next one answers them. */
+    private val waitingMessages = mutableListOf<String>()
 
     /**
      * A new runtime, before its bundle runs; the previous one was detached. Not the embedded bundle's,
@@ -43,6 +45,8 @@ class Debugger internal constructor(
         // DevTools drops the old runtime's scripts, then gets the new one's.
         send("""{"method":"Runtime.executionContextsCleared","params":{}}""")
         runtime.startDebugger(keptState, enablesRuntime, enablesDebugger)
+        waitingMessages.forEach(runtime::handleDebuggerMessage)
+        waitingMessages.clear()
     }
 
     /** Before the runtime is destroyed: with [keepsState], what to keep for the next one (its breakpoints). */
@@ -69,14 +73,15 @@ class Debugger internal constructor(
 
     private fun connect(devServerURL: String) {
         val name = URLEncoder.encode("$appName (Android)", "UTF-8")
-        val url = devServerURL.replaceFirst("http", "ws") + "/inspector/device?name=$name"
+        val url = devServerURL.replaceFirst("http", "ws") + "/inspector/device?name=$name&platform=android"
 
         socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) = receive(JSONObject(text))
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = disconnected(webSocket)
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = disconnected(webSocket)
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE") // okhttp's is `t`
+            override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) = disconnected(webSocket)
         })
     }
 
@@ -94,6 +99,7 @@ class Debugger internal constructor(
                 isAttached = false
                 enablesRuntime = false
                 enablesDebugger = false
+                waitingMessages.clear()
                 runtime?.stopDebugger(keepsState = false)
             }
             "message" -> {
@@ -102,7 +108,7 @@ class Debugger internal constructor(
 
                 if (method == "Runtime.enable") enablesRuntime = true
                 if (method == "Debugger.enable") enablesDebugger = true
-                runtime?.handleDebuggerMessage(message)
+                if (runtime == null) waitingMessages += message else runtime.handleDebuggerMessage(message)
             }
         }
     }
@@ -115,5 +121,6 @@ class Debugger internal constructor(
         socket = null
         if (isAttached) runtime?.stopDebugger(keepsState = false)
         isAttached = false
+        waitingMessages.clear()
     }
 }

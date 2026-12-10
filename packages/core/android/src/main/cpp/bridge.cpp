@@ -468,10 +468,11 @@ void installDebuggerConsole(Runtime& runtime) {
     auto type = typesByName.find(arguments[0].asString(hermes).utf8(hermes));
     if (type == typesByName.end()) return jsi::Value::undefined();
 
-    std::vector<jsi::Value> values;
-    for (size_t index = 1; index < count; index++) values.emplace_back(hermes, arguments[index]);
     double timestamp = std::chrono::duration<double, std::milli>(
         std::chrono::system_clock::now().time_since_epoch()).count();
+    std::vector<jsi::Value> values;
+
+    for (size_t index = 1; index < count; index++) values.emplace_back(hermes, arguments[index]);
 
     owner->debugAPI->addConsoleMessage(facebook::hermes::cdp::ConsoleMessage(
         timestamp, type->second, std::move(values), owner->hermes->getDebugger().captureStackTrace()));

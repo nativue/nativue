@@ -17,6 +17,8 @@ final class Debugger {
     // The domains DevTools enabled: a new runtime's agent enables them without its commands.
     private var enablesRuntime = false
     private var enablesDebugger = false
+    /// DevTools' messages while no runtime is attached (a reload): the next one answers them.
+    private var waitingMessages: [String] = []
 
     init(runOnJavaScriptQueue: @escaping (@escaping () -> Void) -> Void) {
         self.runOnJavaScriptQueue = runOnJavaScriptQueue
@@ -37,6 +39,8 @@ final class Debugger {
             // DevTools drops the old runtime's scripts, then gets the new one's.
             send(#"{"method":"Runtime.executionContextsCleared","params":{}}"#)
             runtime.startDebugger(withState: keptState, enableRuntime: enablesRuntime, enableDebugger: enablesDebugger)
+            waitingMessages.forEach(runtime.handleDebuggerMessage)
+            waitingMessages = []
         }
     }
 
@@ -63,7 +67,10 @@ final class Debugger {
 
         components.scheme = "ws"
         components.path = "/inspector/device"
-        components.queryItems = [URLQueryItem(name: "name", value: "\(appName) (iOS)")]
+        components.queryItems = [
+            URLQueryItem(name: "name", value: "\(appName) (iOS)"),
+            URLQueryItem(name: "platform", value: "ios"),
+        ]
 
         let socket = URLSession.shared.webSocketTask(with: components.url!)
 
@@ -102,6 +109,7 @@ final class Debugger {
                 runtime?.startDebugger(withState: nil, enableRuntime: false, enableDebugger: false)
             case "detach":
                 isAttached = false
+                waitingMessages = []
                 enablesRuntime = false
                 enablesDebugger = false
                 _ = runtime?.stopDebugger(keepingState: false)
@@ -110,7 +118,7 @@ final class Debugger {
 
                 if message.contains(#""method":"Runtime.enable""#) { enablesRuntime = true }
                 if message.contains(#""method":"Debugger.enable""#) { enablesDebugger = true }
-                runtime?.handleDebuggerMessage(message)
+                if let runtime { runtime.handleDebuggerMessage(message) } else { waitingMessages.append(message) }
             default: break
             }
         }
@@ -130,6 +138,7 @@ final class Debugger {
 
             if isAttached { _ = runtime?.stopDebugger(keepingState: false) }
             isAttached = false
+            waitingMessages = []
         }
     }
 }

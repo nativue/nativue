@@ -316,8 +316,9 @@ async function dev() {
   // A source map, read once until the code changes: every message to the apps is a reload, an update
   // or a keepalive.
   const sourceMapsByFile = new Map()
-  // The last bundle an app downloaded, for DevTools: Hermes doesn't give a script's source back.
-  let lastBundle = null
+  // The last bundle each platform's app downloaded (?platform=), for DevTools: Hermes doesn't give a
+  // script's source back.
+  const lastBundlesByPlatform = new Map()
   const sendToApps = (message) => {
     sourceMapsByFile.clear()
     connectedApps.forEach((response) => response.write(message))
@@ -422,7 +423,9 @@ async function dev() {
     // Fetched by DevTools, on this computer: localhost, whatever address the app used.
     const code = (await bundle.text()).replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '')
     const body = `${hotPrelude(clientId, `http://${request.headers.host}`)}${code}\n//# sourceMappingURL=http://localhost:${PORT}/bundle.js.map\n`
-    lastBundle = body
+    const platform = new URL(request.url, 'http://localhost').searchParams.get('platform')
+
+    lastBundlesByPlatform.set(platform, body)
     response.writeHead(200, {
       'Content-Type': 'application/javascript',
       'Content-Length': Buffer.byteLength(body),
@@ -604,7 +607,9 @@ async function dev() {
     )
   }
 
-  const inspector = createInspector(PORT, (url) => (url === 'main.bundle.js' ? lastBundle : null))
+  const inspector = createInspector(PORT, (url, platform) =>
+    url === 'main.bundle.js' ? (lastBundlesByPlatform.get(platform) ?? null) : null,
+  )
   const routes = {
     '/events': handleEvents,
     '/bundle.js': handleBundle,
@@ -625,7 +630,7 @@ async function dev() {
   http
     // Chrome's discovery (chrome://inspect) asks for /json without a Host header.
     .createServer({ requireHostHeader: false }, (request, response) => {
-      const handle = routes[request.url] ?? handlePatch
+      const handle = routes[new URL(request.url, 'http://localhost').pathname] ?? handlePatch
       Promise.resolve(handle(request, response)).catch(() => {
         response.writeHead(400).end() // an aborted or oversized post: never take the server down
       })

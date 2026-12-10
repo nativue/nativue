@@ -739,7 +739,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     }
 
     private fun downloadAndRun() {
-        val bundle = download(URL("$devServerURL/bundle.js"))
+        // The platform: DevTools' source of the bundle is the one this app runs.
+        val bundle = download(URL("$devServerURL/bundle.js?platform=android"))
         Log.i(TAG, "reload")
         mainHandler.post { run(bundle) }
     }

@@ -341,7 +341,8 @@ final class Bridge {
     }
 
     @MainActor func reload() async throws {
-        let data = try await download(Self.devServerURL.appendingPathComponent("bundle.js"))
+        // The platform: DevTools' source of the bundle is the one this app runs.
+        let data = try await download(URL(string: "bundle.js?platform=ios", relativeTo: Self.devServerURL)!)
         print("[nativue] reload")
         run(data)
     }

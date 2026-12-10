@@ -2,27 +2,36 @@
 // back. Apps connect to /inspector/device?name=…; Chrome lists them from /json/list (chrome://inspect,
 // with localhost:<port> under "Discover network targets") and connects to /inspector/debug?device=<id>.
 import { randomUUID } from 'node:crypto'
+import { isIP } from 'node:net'
 import { WebSocketServer } from 'ws'
 
 // A device that stops answering (its network dropped without closing) leaves the list after this.
 const PING_INTERVAL_MS = 10_000
 
 /**
- * scriptSource(url): the text of a script the app ran (main.bundle.js), which Hermes doesn't give back.
+ * scriptSource(url, platform): the text of a script the app ran (main.bundle.js), which Hermes doesn't
+ * give back.
  */
 export function createInspector(port, scriptSource) {
   const server = new WebSocketServer({ noServer: true })
   /**
-   * id → { name, socket, debuggerSocket, scriptURLsById }: one DevTools per app; a second one replaces
-   * the first.
+   * id → { name, platform, socket, debuggerSocket, scriptURLsById, debuggerEnableIds }: one DevTools
+   * per app; a second one replaces the first.
    */
   const devicesById = new Map()
   /** What Network.loadNetworkResource fetched, until DevTools reads it with IO.read. */
   const streamsById = new Map()
 
-  function connectDevice(socket, name) {
+  function connectDevice(socket, name, platform) {
     const id = deviceId(name)
-    const device = { name, socket, debuggerSocket: null, scriptURLsById: new Map() }
+    const device = {
+      name,
+      platform,
+      socket,
+      debuggerSocket: null,
+      scriptURLsById: new Map(),
+      debuggerEnableIds: new Set(),
+    }
 
     let isAlive = true
     const pinger = setInterval(() => {
@@ -32,19 +41,43 @@ export function createInspector(port, scriptSource) {
       socket.ping()
     }, PING_INTERVAL_MS)
 
+    // The same app back, before its old connection timed out: a DevTools left open finds it again.
+    // ponytail: two simulators of one app share a name and take it from each other; add the device's
+    // name to the id if that bites.
+    devicesById.get(id)?.socket.terminate()
     devicesById.set(id, device)
     socket.on('pong', () => (isAlive = true))
     socket.on('message', (message) => {
       const text = message.toString()
 
       if (text.includes('"Debugger.scriptParsed"')) rememberScript(device, text)
-      device.debuggerSocket?.send(text)
+      device.debuggerSocket?.send(withDebuggerId(device, text))
     })
     socket.on('close', () => {
       clearInterval(pinger)
-      devicesById.delete(id)
+      if (devicesById.get(id) === device) devicesById.delete(id)
       device.debuggerSocket?.close()
     })
+  }
+
+  /**
+   * DevTools changes no breakpoint until Debugger.enable gave it a debuggerId, which Hermes doesn't:
+   * one is added to the answer.
+   */
+  function withDebuggerId(device, text) {
+    if (device.debuggerEnableIds.size === 0 || !text.startsWith('{')) return text
+
+    try {
+      const message = JSON.parse(text)
+
+      if (!device.debuggerEnableIds.delete(message.id) || !message.result) return text
+
+      message.result.debuggerId ??= `nativue-${randomUUID()}`
+
+      return JSON.stringify(message)
+    } catch {
+      return text // not JSON: DevTools gets it as it is
+    }
   }
 
   function rememberScript(device, scriptParsed) {
@@ -57,16 +90,10 @@ export function createInspector(port, scriptSource) {
 
   // From the name: a DevTools left open reconnects to the app after the dev server or the app restarts.
   function deviceId(name) {
-    const base = name
+    return name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
-    let id = base
-    let copy = 1
-
-    while (devicesById.has(id)) id = `${base}-${++copy}`
-
-    return id
   }
 
   function connectDebugger(socket, device) {
@@ -83,6 +110,7 @@ export function createInspector(port, scriptSource) {
         const command = JSON.parse(text)
         const answer = await answerFromServer(command, device)
 
+        if (command.method === 'Debugger.enable') device.debuggerEnableIds.add(command.id)
         if (answer) socket.send(JSON.stringify({ id: command.id, ...answer }))
         else sendToDevice({ event: 'message', message: text })
       } catch (error) {
@@ -98,19 +126,24 @@ export function createInspector(port, scriptSource) {
   }
 
   /**
-   * What Hermes doesn't answer and the dev server can: a script's source, and the source map, which
-   * DevTools asks the app for and reads in parts (IO.read). null: the app answers.
+   * What Hermes doesn't answer and the dev server can: where breakpoints can go, a script's source, and
+   * the source map, which DevTools asks the app for and reads in parts (IO.read). null: the app answers.
    */
   async function answerFromServer({ method, params = {} }, device) {
+    // Hermes keeps no list of where a breakpoint can go, and DevTools won't place one without it: the
+    // place it asks about is one.
+    if (method === 'Debugger.getPossibleBreakpoints')
+      return { result: { locations: [params.start] } }
     if (method === 'Debugger.getScriptSource') {
-      const source = await scriptSource(device.scriptURLsById.get(params.scriptId))
+      const source = await scriptSource(device.scriptURLsById.get(params.scriptId), device.platform)
 
       return source === null
         ? { error: { code: -32000, message: 'The dev server has no source for this script' } }
         : { result: { scriptSource: source } }
     }
     if (method === 'Network.loadNetworkResource') {
-      const response = await fetch(params.url).catch(() => null)
+      // Only the dev server's own files (the source map): anyone reaching it mustn't read other services.
+      const response = isDevServerURL(params.url) ? await fetch(params.url).catch(() => null) : null
       const body = await response?.text().catch(() => null)
 
       if (body == null) {
@@ -143,13 +176,36 @@ export function createInspector(port, scriptSource) {
     return null
   }
 
+  function isDevServerURL(url) {
+    const { protocol, hostname, port: urlPort } = URL.parse(url) ?? {}
+
+    return (
+      protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(hostname) &&
+      Number(urlPort) === port
+    )
+  }
+
+  /**
+   * A web page could drive the app through a WebSocket, which CORS doesn't stop: only DevTools and the
+   * apps (with no Origin) connect, by this computer's name or address, not a domain pointed at it.
+   */
+  function isTrusted({ headers }) {
+    const hostname = (headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+    const isLocal = hostname === 'localhost' || hostname.endsWith('.local') || isIP(hostname) !== 0
+
+    return isLocal && (!headers.origin || headers.origin.startsWith('devtools://'))
+  }
+
   function upgrade(request, socket, head) {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     const device = devicesById.get(searchParams.get('device'))
 
-    if (pathname === '/inspector/device') {
+    if (!isTrusted(request)) {
+      socket.destroy()
+    } else if (pathname === '/inspector/device') {
       server.handleUpgrade(request, socket, head, (webSocket) =>
-        connectDevice(webSocket, searchParams.get('name') ?? 'App'),
+        connectDevice(webSocket, searchParams.get('name') ?? 'App', searchParams.get('platform')),
       )
     } else if (pathname === '/inspector/debug' && device) {
       server.handleUpgrade(request, socket, head, (webSocket) => connectDebugger(webSocket, device))

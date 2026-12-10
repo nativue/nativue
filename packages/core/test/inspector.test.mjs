@@ -6,24 +6,30 @@ import { createInspector } from '../cli/inspector.mjs'
 
 const SOURCE_MAP = '{"version":3}'
 
-const inspector = createInspector(0, (url) => (url === 'main.bundle.js' ? 'var bundle = 1' : null))
-const server = http
-  .createServer({ requireHostHeader: false }, (request, response) => {
-    if (request.url === '/json/list') return inspector.handleList(request, response)
+// The dev server's port: the inspector only fetches its own files.
+const server = http.createServer({ requireHostHeader: false }, (request, response) => {
+  if (request.url === '/json/list') return inspector.handleList(request, response)
 
-    response.end(SOURCE_MAP)
-  })
-  .on('upgrade', inspector.upgrade)
+  response.end(SOURCE_MAP)
+})
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 
-const address = `127.0.0.1:${server.address().port}`
+const port = server.address().port
+const address = `localhost:${port}`
+const inspector = createInspector(port, (url, platform) =>
+  url === 'main.bundle.js' ? `var platform = '${platform}'` : null,
+)
 
-function open(url) {
+server.on('upgrade', inspector.upgrade)
+
+/** Resolves with the open socket, or null when the server refused it. */
+function open(url, headers = {}) {
   return new Promise((resolve) => {
-    const socket = new WebSocket(url)
+    const socket = new WebSocket(url, { headers })
 
     socket.on('open', () => resolve(socket))
+    socket.on('error', () => resolve(null))
   })
 }
 
@@ -42,7 +48,7 @@ async function command(socket, message) {
 }
 
 // An app connects, and Chrome lists it by a name-based id.
-const device = await open(`ws://${address}/inspector/device?name=Demo%20(iOS)`)
+const device = await open(`ws://${address}/inspector/device?name=Demo%20(iOS)&platform=ios`)
 const [target] = await (await fetch(`http://${address}/json/list`)).json()
 assert.equal(target.id, 'demo-ios')
 assert.equal(target.title, 'Demo (iOS)')
@@ -63,7 +69,7 @@ assert.equal((await scriptParsed).params.scriptId, '7')
 // What Hermes doesn't answer: the bundle's source, and the source map read through IO.read.
 assert.deepEqual(
   await command(devtools, { id: 1, method: 'Debugger.getScriptSource', params: { scriptId: '7' } }),
-  { id: 1, result: { scriptSource: 'var bundle = 1' } },
+  { id: 1, result: { scriptSource: "var platform = 'ios'" } },
 )
 const { result } = await command(devtools, {
   id: 2,
@@ -74,6 +80,36 @@ assert.equal(result.resource.success, true)
 const read = { method: 'IO.read', params: { handle: result.resource.stream } }
 assert.equal((await command(devtools, { id: 3, ...read })).result.data, SOURCE_MAP)
 assert.equal((await command(devtools, { id: 4, ...read })).result.eof, true)
+
+// Where a breakpoint can go: where DevTools asks.
+const start = { scriptId: '7', lineNumber: 12, columnNumber: 2 }
+assert.deepEqual(
+  await command(devtools, { id: 6, method: 'Debugger.getPossibleBreakpoints', params: { start } }),
+  { id: 6, result: { locations: [start] } },
+)
+
+// Debugger.enable's answer gets the debuggerId DevTools waits for, which Hermes doesn't give.
+const enable = nextMessage(device)
+devtools.send(JSON.stringify({ id: 7, method: 'Debugger.enable' }))
+assert.equal(JSON.parse((await enable).message).method, 'Debugger.enable')
+const enabled = nextMessage(devtools)
+device.send(JSON.stringify({ id: 7, result: {} }))
+assert.match((await enabled).result.debuggerId, /^nativue-/)
+
+// Nothing but the dev server's own files: anyone reaching it mustn't read other services through it.
+const elsewhere = await command(devtools, {
+  id: 8,
+  method: 'Network.loadNetworkResource',
+  params: { url: 'http://localhost:1/admin' },
+})
+assert.equal(elsewhere.result.resource.success, false)
+
+// A web page can't connect, as WebSockets aren't bound by CORS; nor a domain pointed at this computer.
+assert.equal(await open(target.webSocketDebuggerUrl, { Origin: 'https://example.com' }), null)
+assert.equal(
+  await open(`ws://${address}/inspector/device?name=Evil`, { Host: `example.com:${port}` }),
+  null,
+)
 
 // The rest goes to the app, as an envelope.
 const forwarded = nextMessage(device)
@@ -88,7 +124,17 @@ const detached = nextMessage(device)
 devtools.close()
 assert.deepEqual(await detached, { event: 'detach' })
 
-device.close()
+// The same app back before its old connection closed takes its id again.
+const closed = new Promise((resolve) => device.once('close', resolve))
+const reconnected = await open(`ws://${address}/inspector/device?name=Demo%20(iOS)&platform=ios`)
+await closed
+const targets = await (await fetch(`http://${address}/json/list`)).json()
+assert.deepEqual(
+  targets.map(({ id }) => id),
+  ['demo-ios'],
+)
+
+reconnected.close()
 server.close()
 process.stdout.write('ok - inspector\n')
 process.exit(0)
