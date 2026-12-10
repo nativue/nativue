@@ -70,6 +70,17 @@ export interface HeaderItem {
   onPress?: () => void
 }
 
+export interface HeaderSearchBarOptions {
+  placeholder?: string
+  /** iOS: hides as the content scrolls down; true by default. */
+  hideWhenScrolling?: boolean
+  onChangeText?: (text: string) => void
+  /** The keyboard's search key. */
+  onSubmit?: (text: string) => void
+  /** Closed: iOS's Cancel, Android's back; onChangeText gets '' first. */
+  onCancel?: () => void
+}
+
 export interface ScreenOptions {
   title?: string
   headerShown?: boolean
@@ -80,6 +91,8 @@ export interface ScreenOptions {
   headerTintColor?: string
   headerRight?: HeaderItem[]
   headerLeft?: HeaderItem[]
+  /** In the header on iOS; behind a search button on Android. */
+  headerSearchBar?: HeaderSearchBarOptions
   presentation?: 'card' | 'modal' | 'formSheet' | 'fullScreenModal'
   /**
    * A formSheet's heights, as fractions of its full height (0.5 for half): it opens at the smallest and is
@@ -159,6 +172,9 @@ interface Entry {
   navigator: Navigator | null
   pendingRoutes: PendingRoute[]
   removalGuards?: RemovalGuard[]
+  searchText?: string
+  // The last headerSearchBar: options that drop it still clear the search they left.
+  searchBar?: HeaderSearchBarOptions
 }
 
 /** usePreventRemove's: while `isPrevented()`, leaving the screen calls `onPrevented` instead. */
@@ -841,10 +857,7 @@ function hrefFromURL(url: string): string {
 
 // ---------- Components ----------
 
-// Screen options: title, headerShown, headerLargeTitle, headerBackTitle,
-// headerTintColor, headerRight / headerLeft: [{ title?, icon?, onPress }], and presentation:
-// 'card' (pushed, the default), 'modal', 'formSheet' or 'fullScreenModal'. A modal brings its own
-// header, and screens pushed after it open inside it.
+// A modal brings its own header, and screens pushed after it open inside it.
 function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: () => void) {
   const headerItems = (items: HeaderItem[] = []) =>
     items.map(({ title, icon }) => ({ title, ...iconProps(icon) }))
@@ -853,6 +866,18 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
     const items = side === 'right' ? options.headerRight : options.headerLeft
     items?.[index]?.onPress?.()
   }
+
+  // Natively, a cancel may or may not clear the text first: onChangeText gets each change once.
+  function changeSearchText(text: string) {
+    if (text === (entry.searchText ?? '')) return
+
+    entry.searchText = text
+    entry.searchBar?.onChangeText?.(text)
+  }
+
+  const searchBar = options.headerSearchBar
+
+  if (searchBar) entry.searchBar = searchBar
 
   return {
     title: screenTitle(entry, options),
@@ -868,8 +893,18 @@ function nativeScreenProps(entry: Entry, options: ScreenOptions, onDismissed?: (
     headerTintColor: optionalColor(options.headerTintColor),
     headerRightItems: headerItems(options.headerRight),
     headerLeftItems: headerItems(options.headerLeft),
+    headerSearchBar: searchBar && {
+      placeholder: searchBar.placeholder,
+      hideWhenScrolling: searchBar.hideWhenScrolling ?? true,
+    },
     onDismissed,
     onHeaderItemPress: pressHeaderItem,
+    onSearchChange: ({ text }: { text: string }) => changeSearchText(text),
+    onSearchSubmit: ({ text }: { text: string }) => entry.searchBar?.onSubmit?.(text),
+    onSearchCancel: () => {
+      changeSearchText('')
+      entry.searchBar?.onCancel?.()
+    },
   }
 }
 

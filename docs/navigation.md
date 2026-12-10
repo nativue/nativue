@@ -88,6 +88,7 @@ its own history.
 | `headerBackTitle`                                      | `string`                                                | the back button's text on the next screen (iOS)                                                                                                                     |
 | `headerTintColor`                                      | `string`                                                | the color of the header's buttons                                                                                                                                   |
 | `headerRight`, `headerLeft`                            | `HeaderItem[]`                                          | buttons in the header, see below                                                                                                                                    |
+| `headerSearchBar`                                      | `HeaderSearchBarOptions`                                | a search bar in the header, see below                                                                                                                               |
 | `presentation`                                         | `'card' \| 'modal' \| 'formSheet' \| 'fullScreenModal'` | how the screen opens, see below                                                                                                                                     |
 | `sheetDetents`                                         | `number[]`                                              | a `'formSheet'`'s heights, fractions of its full height, see below                                                                                                  |
 | `gestureEnabled`                                       | `boolean`                                               | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
@@ -232,6 +233,23 @@ const options = {
 
 A `HeaderItem` has a `title`, an optional `icon` (shown instead of the title, which still names it
 for screen readers) and `onPress`.
+
+### Header search bar
+
+```ts
+const query = ref('')
+const options = {
+  headerSearchBar: {
+    placeholder: 'Search items',
+    onChangeText: (text: string) => (query.value = text),
+  },
+}
+```
+
+On iOS it's the system's search bar, under the title; it hides as the content scrolls down
+(`hideWhenScrolling: false` keeps it). On Android, a search button in the header opens a search field
+in its place; back closes it. `onSubmit(text)` runs on the keyboard's search key, and `onCancel()` when
+the search closes (iOS's Cancel, Android's back), after `onChangeText('')`.
 
 ## Drawer
 

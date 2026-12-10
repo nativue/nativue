@@ -200,6 +200,7 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
         addView(floatingDragHandle)
         floatingDragHandle.visibility = View.GONE
         header.onEvent = { eventName, payload -> onEvent(eventName, payload) }
+        header.onSearchingChange = { onNeedsLayout() } // the bridge updates what back does
     }
 
     override fun applyThemeColors() {
@@ -609,11 +610,21 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
     private val title = textView(22f, Typeface.NORMAL)
     private val rightItems = LinearLayout(context)
     private val largeTitle = textView(28f, Typeface.NORMAL)
+    private val searchButton = IconButton(context).apply { setIcon(R.drawable.nativue_search) }
+    private val searchField = android.widget.EditText(context)
+    private var navigationIcon: Int? = null
+
+    /** The search field shows instead of the title and items; back closes it. */
+    var isSearching = false
+        private set
+
+    var onSearchingChange: () -> Unit = {}
 
     var tintColor: Int? = null
         set(value) {
             field = value
             navigationButton.color = value ?: ThemeColors.onSurface
+            tint(searchButton)
             listOf(leftItems, rightItems).forEach { items ->
                 for (index in 0 until items.childCount) tint(items.getChildAt(index))
             }
@@ -631,8 +642,7 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
     var isLarge = false
         set(value) {
             field = value
-            title.visibility = if (value) View.INVISIBLE else View.VISIBLE
-            largeTitle.visibility = if (value) View.VISIBLE else View.GONE
+            showTitles()
         }
 
     /** The bar's height without the status bar above it. */
@@ -651,11 +661,14 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
 
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(4f), 0, dp(4f), 0)
-        navigationButton.setOnClickListener { onEvent("dismissed", null) }
+        navigationButton.setOnClickListener { if (isSearching) closeSearch() else onEvent("dismissed", null) }
         row.addView(navigationButton, LayoutParams(dp(48f), dp(48f)))
         row.addView(leftItems)
         row.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12f) })
+        row.addView(searchField, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4f) })
+        row.addView(searchButton, LayoutParams(dp(48f), dp(48f)))
         row.addView(rightItems)
+        setUpSearch()
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(64f)))
 
         largeTitle.visibility = View.GONE
@@ -666,7 +679,8 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
 
     override fun applyThemeColors() {
         setBackgroundColor(ThemeColors.surface)
-        listOf(title, largeTitle).forEach { it.setTextColor(ThemeColors.onSurface) }
+        listOf(title, largeTitle, searchField).forEach { it.setTextColor(ThemeColors.onSurface) }
+        searchField.setHintTextColor(ThemeColors.onSurfaceVariant)
         tintColor = tintColor // repaints the navigation button and the items
     }
 
@@ -677,6 +691,11 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
 
     /** Back arrow inside a stack, a close icon on a full screen modal, nothing on a group's first screen. */
     fun setNavigation(icon: Int?) {
+        navigationIcon = icon
+        if (!isSearching) showNavigation(icon)
+    }
+
+    private fun showNavigation(icon: Int?) {
         navigationButton.visibility = if (icon == null) View.GONE else View.VISIBLE
         icon?.let(navigationButton::setIcon)
         (title.layoutParams as LayoutParams).marginStart = dp(if (icon == null) 12f else 4f)
@@ -700,6 +719,70 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
             button.contentDescription = item["title"] as? String
             button.setOnClickListener { onEvent("headeritempress", mapOf("side" to side, "index" to index)) }
             items.addView(button, LayoutParams(width, if (hasIcon) dp(48f) else dp(40f)))
+        }
+    }
+
+    /** `options` is { placeholder }, or null for none. */
+    fun setSearchBar(options: Map<*, *>?) {
+        searchField.hint = options?.get("placeholder") as? String
+        if (options == null) closeSearch()
+        searchButton.visibility = if (options != null && !isSearching) View.VISIBLE else View.GONE
+    }
+
+    fun closeSearch() {
+        if (!isSearching) return
+
+        isSearching = false
+        hideKeyboard(searchField)
+        searchField.text.clear()
+        searchField.visibility = View.GONE
+        listOf(leftItems, rightItems, searchButton).forEach { it.visibility = View.VISIBLE }
+        showTitles()
+        showNavigation(navigationIcon)
+        onEvent("searchcancel", null)
+        onSearchingChange()
+    }
+
+    private fun openSearch() {
+        isSearching = true
+        listOf(leftItems, rightItems, searchButton).forEach { it.visibility = View.GONE }
+        showTitles()
+        searchField.visibility = View.VISIBLE
+        showNavigation(ARROW_BACK)
+        searchField.requestFocus()
+        context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .showSoftInput(searchField, 0)
+        onSearchingChange()
+    }
+
+    private fun showTitles() {
+        title.visibility = when {
+            isSearching -> View.GONE
+            isLarge -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        largeTitle.visibility = if (isLarge && !isSearching) View.VISIBLE else View.GONE
+    }
+
+    private fun setUpSearch() {
+        searchButton.visibility = View.GONE
+        searchButton.contentDescription = "Search"
+        searchButton.setOnClickListener { openSearch() }
+
+        searchField.visibility = View.GONE
+        searchField.background = null
+        searchField.isSingleLine = true
+        searchField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        searchField.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        searchField.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        searchField.doAfterTextChange { text -> onEvent("searchchange", mapOf("text" to text)) }
+        searchField.setOnEditorActionListener { _, _, event ->
+            // A hardware Enter comes down and up.
+            if (event != null && event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnEditorActionListener true
+
+            hideKeyboard(searchField)
+            onEvent("searchsubmit", mapOf("text" to searchField.text.toString()))
+            true
         }
     }
 
@@ -729,6 +812,16 @@ class ScreenHeader(context: Context) : LinearLayout(context), ThemeAware {
         val ARROW_BACK = R.drawable.nativue_arrow_back
         val CLOSE = R.drawable.nativue_close
     }
+}
+
+private fun android.widget.EditText.doAfterTextChange(action: (String) -> Unit) {
+    addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+
+        override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {}
+
+        override fun afterTextChanged(text: android.text.Editable?) = action(text.toString())
+    })
 }
 
 /** A 24dp icon in a 48dp round touch target with a ripple. */
