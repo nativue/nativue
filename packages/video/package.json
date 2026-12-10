@@ -1,0 +1,56 @@
+{
+  "name": "@nativue/video",
+  "version": "0.1.0",
+  "description": "Video playback in nativue apps, with the system's controls, fullscreen and picture in picture",
+  "keywords": [
+    "vue",
+    "native",
+    "video",
+    "player",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/video"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./plugin.d.mts",
+      "default": "./plugin.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "vue-tsc"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.27.0"
+  },
+  "nativue": {
+    "plugin": "./plugin.mjs",
+    "ios": {
+      "sources": "ios",
+      "plugin": "VideoPlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.video.VideoPlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "plugin.mjs",
+    "plugin.d.mts",
+    "android/build.gradle.kts",
+    "android/src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

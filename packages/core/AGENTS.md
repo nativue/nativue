@@ -223,6 +223,8 @@ with `navigate`. `npx nativue reload` reloads the app. With both apps connected,
   `animateCamera`, `fitToCoordinates`, `getCamera`; coordinates are `{ latitude, longitude }`; Apple Maps on iOS,
   Android draws with the provider package named in `maps({ provider: { android } })` from `@nativue/maps/plugin`:
   `@nativue/maps-maplibre`, whose `mapLibre({ style })` sets the style, OpenFreeMap's by default),
+  `@nativue/video` (`const player = useVideoPlayer(url, (player) => player.play())`, then
+  `<VideoView :player="player">` sized by its style; `player.playing`, `status`, `currentTime` are reactive),
   `@nativue/webview` (`<WebView :source="{ uri }" @message>`, sized by its style; a ref has `goBack`, `reload`,
   `evaluateJavaScript(expression)`, `postMessage(data)`; the page posts with `window.nativueWebView.postMessage`).
   A package with native code needs the app

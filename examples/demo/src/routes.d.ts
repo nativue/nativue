@@ -47,6 +47,10 @@ declare module '@nativue/core/router' {
     '/explore/symbols': {}
     '/explore/system': {}
     '/explore/tailwind': {}
+    '/explore/top-tabs': {}
+    '/explore/top-tabs/popular': {}
+    '/explore/top-tabs/saved': {}
+    '/explore/video': {}
     '/explore/webview': {}
     '/modal': {}
     '/old-link': {}

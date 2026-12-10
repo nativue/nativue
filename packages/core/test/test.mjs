@@ -62,6 +62,8 @@ const reselectedTabBarIds = []
 const openedURLs = []
 // What ScrollView's scrollTo and scrollToEnd asked native for.
 const scrollCalls = []
+// What @nativue/video's players asked native for, as [function, playerId, ...arguments].
+const videoCalls = []
 // The alerts shown, and the button the user presses in the next one (its index; -1 dismisses it).
 const shownAlerts = []
 let nextAlertAnswer = 1
@@ -226,6 +228,12 @@ globalThis.__native = {
     sharedContents.push(content)
     resolvesWith({ completed: true, app: 'com.example.mail' })(callId)
   },
+  ...Object.fromEntries(
+    ['create', 'replace', 'release', 'releaseAll', 'play', 'pause', 'seek', 'set'].map((name) => [
+      `plugin:video.${name}`,
+      (...args) => videoCalls.push([name, ...args]),
+    ]),
+  ),
   ...Object.fromEntries(
     ['goBack', 'goForward', 'reload', 'stopLoading'].map((name) => [
       `pluginAsync:webView.${name}`,
@@ -1113,6 +1121,48 @@ press(pressableContaining('Popular', topTabsId))
 await settle()
 assert.equal(viewsById[topTabsPagerId].props.selectedIndex, 1)
 assert.equal(await open('explore/navigation'), navigationId)
+
+// @nativue/video: a player made on setup, shown by <VideoView>; its reactive state follows native's events.
+const videoScreenId = await open('explore/video')
+const videoViewId = descendantOfType(videoScreenId, 'VideoView')
+const videoPlayerId = viewsById[videoViewId].props.playerId
+assert.deepEqual(videoCalls.find(([name]) => name === 'create')?.slice(1), [
+  videoPlayerId,
+  {
+    uri: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+    headers: null,
+  },
+])
+assert.ok(
+  videoCalls.some(
+    ([name, id, option, value]) =>
+      name === 'set' && id === videoPlayerId && option === 'loop' && value === true,
+  ),
+)
+press(buttonTitled('Play', videoScreenId))
+assert.deepEqual(videoCalls.at(-1), ['play', videoPlayerId])
+globalThis.__nativeEvent('video.event', {
+  playerId: videoPlayerId,
+  type: 'statusChange',
+  status: 'readyToPlay',
+  error: null,
+  duration: 5,
+})
+globalThis.__nativeEvent('video.event', {
+  playerId: videoPlayerId,
+  type: 'playingChange',
+  playing: true,
+})
+globalThis.__nativeEvent('video.event', {
+  playerId: videoPlayerId,
+  type: 'timeUpdate',
+  currentTime: 2,
+})
+await settle()
+assert.ok(renderedTexts(videoScreenId).includes('0:02 / 0:05 · readyToPlay'))
+assert.ok(buttonTitled('Pause', videoScreenId))
+assert.equal(await open('explore/navigation'), navigationId)
+assert.deepEqual(videoCalls.at(-1), ['release', videoPlayerId]) // its screen closed: the player goes with it
 
 // <Stack.Protected :guard>: Account can't open while signed out (a deep link neither), Sign in can, and
 // each screen leaves when its guard turns falsy (the session is null when signed out).
