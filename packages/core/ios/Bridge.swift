@@ -26,6 +26,10 @@ final class Bridge {
     // Limitation: GCD threads have a 512 KB stack; move to a Thread with a bigger stack if deep trees hit
     // "RangeError: Maximum call stack size exceeded".
     private let javaScriptQueue = DispatchQueue(label: "dev.nativue.javascript", qos: .userInteractive)
+    #if DEBUG
+    // Only touched on javaScriptQueue.
+    private lazy var debugger = Debugger { [unowned self] work in evaluate(work) }
+    #endif
 
     // Only touched on javaScriptQueue.
     private var runtime: JavaScriptRuntime?
@@ -166,7 +170,13 @@ final class Bridge {
             blobStore.removeAll()
             enqueue { [unowned self] in resetNodeTree() }
 
+            #if DEBUG
+            let keptDebuggerState = runtime.flatMap { debugger.detach($0) }
+            #endif
             runtime = makeRuntime()
+            #if DEBUG
+            if let runtime { debugger.attach(runtime, keptState: keptDebuggerState) }
+            #endif
             runtime?.evaluate(bundle, sourceURL: "main.bundle.js")
         }
     }

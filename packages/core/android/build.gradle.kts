@@ -67,7 +67,8 @@ android {
 
 dependencies {
     // Same version as the vendored JSI headers in src/main/cpp/jsi, hermes-compiler in package.json
-    // and hermesvm in Package.swift: bytecode only runs on the Hermes that compiled it.
+    // and iOS's hermesvm in cli/hermes-ios.mjs: bytecode only runs on the Hermes that compiled it. Debug
+    // builds get its debug variant, with Chrome DevTools' agent.
     implementation("com.facebook.hermes:hermes-android:260318099.0.8")
     implementation("com.facebook.yoga:yoga:3.2.1")
     implementation("com.facebook.soloader:soloader:0.10.5")

@@ -11,6 +11,17 @@
 #include <string>
 #include <vector>
 
+#ifdef HERMES_ENABLE_DEBUGGER
+#include <hermes/DebuggerAPI.h>
+#include <hermes/cdp/CDPAgent.h>
+#include <hermes/cdp/CDPDebugAPI.h>
+
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <unordered_map>
+#endif
+
 using namespace facebook;
 
 namespace {
@@ -22,7 +33,7 @@ struct JavaTypes {
   jmethodID booleanValueOf, booleanValue, doubleValueOf, numberDoubleValue;
   jmethodID listSize, listGet, arrayListInit, arrayListAdd;
   jmethodID mapKeys, mapGet, hashMapInit, hashMapPut, setToArray;
-  jmethodID callNative, reportError;
+  jmethodID callNative, reportError, sendDebuggerMessage, scheduleDebuggerTasks;
 };
 
 JavaTypes types;
@@ -46,6 +57,15 @@ JNIEnv* currentEnvironment() {
 struct Runtime {
   std::unique_ptr<facebook::hermes::HermesRuntime> hermes;
   jobject owner;
+#ifdef HERMES_ENABLE_DEBUGGER
+  // Development builds: Chrome DevTools' agent, while one is attached (dev.nativue.Debugger).
+  std::unique_ptr<facebook::hermes::cdp::CDPDebugAPI> debugAPI;
+  std::unique_ptr<facebook::hermes::cdp::CDPAgent> agent;
+  std::mutex agentMutex;
+  // What the agent runs on the JS thread, from any thread: run by runDebuggerTasks.
+  std::deque<facebook::hermes::debugger::RuntimeTask> debuggerTasks;
+  std::mutex debuggerTasksMutex;
+#endif
 };
 
 // Calls the Kotlin native function at `index` with one string, outside any JS call: no JS value to
@@ -419,6 +439,54 @@ class ByteBuffer : public jsi::Buffer {
 
 // ---------- JNI entry points (dev.nativue.JavaScriptRuntime) ----------
 
+#ifdef HERMES_ENABLE_DEBUGGER
+// globalThis.__nativueDebuggerConsole(type, ...values): console.ts's calls, for DevTools, with the
+// values as they are and the stack. Hermes keeps the last ones for a DevTools that attaches later.
+void installDebuggerConsole(Runtime& runtime) {
+  using facebook::hermes::cdp::ConsoleAPIType;
+
+  static const std::unordered_map<std::string, ConsoleAPIType> typesByName = {
+      {"log", ConsoleAPIType::kLog},
+      {"debug", ConsoleAPIType::kDebug},
+      {"info", ConsoleAPIType::kInfo},
+      {"error", ConsoleAPIType::kError},
+      {"warning", ConsoleAPIType::kWarning},
+      {"dir", ConsoleAPIType::kDir},
+      {"table", ConsoleAPIType::kTable},
+      {"trace", ConsoleAPIType::kTrace},
+      {"startGroup", ConsoleAPIType::kStartGroup},
+      {"startGroupCollapsed", ConsoleAPIType::kStartGroupCollapsed},
+      {"endGroup", ConsoleAPIType::kEndGroup},
+      {"clear", ConsoleAPIType::kClear},
+      {"assert", ConsoleAPIType::kAssert},
+  };
+  jsi::Runtime& hermes = *runtime.hermes;
+  Runtime* owner = &runtime;
+  auto report = [owner](jsi::Runtime& hermes, const jsi::Value&, const jsi::Value* arguments, size_t count) {
+    if (count == 0) return jsi::Value::undefined();
+
+    auto type = typesByName.find(arguments[0].asString(hermes).utf8(hermes));
+    if (type == typesByName.end()) return jsi::Value::undefined();
+
+    std::vector<jsi::Value> values;
+    for (size_t index = 1; index < count; index++) values.emplace_back(hermes, arguments[index]);
+    double timestamp = std::chrono::duration<double, std::milli>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+
+    owner->debugAPI->addConsoleMessage(facebook::hermes::cdp::ConsoleMessage(
+        timestamp, type->second, std::move(values), owner->hermes->getDebugger().captureStackTrace()));
+
+    return jsi::Value::undefined();
+  };
+
+  hermes.global().setProperty(
+      hermes,
+      "__nativueDebuggerConsole",
+      jsi::Function::createFromHostFunction(
+          hermes, jsi::PropNameID::forAscii(hermes, "__nativueDebuggerConsole"), 1, report));
+}
+#endif
+
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
   javaVM = vm;
   JNIEnv* env = currentEnvironment();
@@ -456,6 +524,8 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
   jclass runtimeClass = env->FindClass("dev/nativue/JavaScriptRuntime");
   types.callNative = env->GetMethodID(runtimeClass, "callNative", "(I[Ljava/lang/Object;)Ljava/lang/Object;");
   types.reportError = env->GetMethodID(runtimeClass, "reportError", "(Ljava/lang/String;Ljava/lang/String;)V");
+  types.sendDebuggerMessage = env->GetMethodID(runtimeClass, "sendDebuggerMessage", "([B)V");
+  types.scheduleDebuggerTasks = env->GetMethodID(runtimeClass, "scheduleDebuggerTasks", "()V");
   env->DeleteLocalRef(runtimeClass);
 
   return JNI_VERSION_1_6;
@@ -468,6 +538,11 @@ Java_dev_nativue_JavaScriptRuntime_create(JNIEnv* env, jobject owner, jobjectArr
   auto config = ::hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(true).withES6BlockScoping(true).build();
   auto runtime = new Runtime{facebook::hermes::makeHermesRuntime(config), env->NewGlobalRef(owner)};
   installNativeModule(*runtime, env, functionNames);
+#ifdef HERMES_ENABLE_DEBUGGER
+  // Before the bundle runs, so DevTools attached later still finds its scripts.
+  runtime->debugAPI = facebook::hermes::cdp::CDPDebugAPI::create(*runtime->hermes);
+  installDebuggerConsole(*runtime);
+#endif
 
   return reinterpret_cast<jlong>(runtime);
 }
@@ -503,9 +578,120 @@ extern "C" JNIEXPORT void JNICALL Java_dev_nativue_JavaScriptRuntime_call(
   });
 }
 
+#ifdef HERMES_ENABLE_DEBUGGER
+namespace {
+
+// On the JS thread: what the agent queued, also while it's destroyed, which it expects to run.
+void runDebuggerTasks(Runtime& runtime) {
+  std::deque<facebook::hermes::debugger::RuntimeTask> tasks;
+  {
+    std::lock_guard lock(runtime.debuggerTasksMutex);
+    tasks.swap(runtime.debuggerTasks);
+  }
+  for (auto& task : tasks) task(*runtime.hermes);
+}
+
+}  // namespace
+#endif
+
 extern "C" JNIEXPORT void JNICALL Java_dev_nativue_JavaScriptRuntime_destroy(JNIEnv* env, jobject, jlong handle) {
   Runtime* runtime = reinterpret_cast<Runtime*>(handle);
+#ifdef HERMES_ENABLE_DEBUGGER
+  {
+    std::lock_guard lock(runtime->agentMutex);
+    runtime->agent.reset();
+  }
+  runDebuggerTasks(*runtime);  // before what the agent's tasks use goes
+  runtime->debugAPI.reset();
+#endif
   runtime->hermes.reset();  // first: collecting its Blobs on the way out still calls the owner
   env->DeleteGlobalRef(runtime->owner);
   delete runtime;
+}
+
+// ---------- Debugger (development builds; dev.nativue.Debugger relays Chrome DevTools' messages) ----------
+
+// State: what stopDebugger returned, to keep the breakpoints across a reload (0 for none). Then the
+// domains DevTools had enabled, which the new agent enables without a command.
+extern "C" JNIEXPORT void JNICALL Java_dev_nativue_JavaScriptRuntime_startDebugger(
+    JNIEnv*, jobject, jlong handle, jlong statePointer, jboolean enableRuntime, jboolean enableDebugger) {
+#ifdef HERMES_ENABLE_DEBUGGER
+  using facebook::hermes::cdp::CDPAgent;
+  using facebook::hermes::cdp::State;
+
+  Runtime* runtime = &runtimeOf(handle);
+  std::unique_ptr<State> state(reinterpret_cast<State*>(statePointer));
+  auto enqueueRuntimeTask = [runtime](facebook::hermes::debugger::RuntimeTask task) {
+    {
+      std::lock_guard lock(runtime->debuggerTasksMutex);
+      runtime->debuggerTasks.push_back(std::move(task));
+    }
+    // The agent calls back on the threads that call it: the JS thread, or the socket's, Java's both.
+    JNIEnv* env = currentEnvironment();
+
+    env->CallVoidMethod(runtime->owner, types.scheduleDebuggerTasks);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+  };
+  auto sendMessage = [runtime](const std::string& message) {
+    JNIEnv* env = currentEnvironment();
+
+    env->PushLocalFrame(2);
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(message.size()));
+    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(message.size()), reinterpret_cast<const jbyte*>(message.data()));
+    env->CallVoidMethod(runtime->owner, types.sendDebuggerMessage, bytes);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->PopLocalFrame(nullptr);
+  };
+
+  std::lock_guard lock(runtime->agentMutex);
+  runtime->agent = CDPAgent::create(
+      1, *runtime->debugAPI, enqueueRuntimeTask, sendMessage, state ? std::move(*state) : State());
+  if (enableRuntime) runtime->agent->enableRuntimeDomain();
+  if (enableDebugger) runtime->agent->enableDebuggerDomain();
+#endif
+}
+
+// With keepsState, the agent's state, for the next runtime's startDebugger (0 without an agent).
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_nativue_JavaScriptRuntime_stopDebugger(JNIEnv*, jobject, jlong handle, jboolean keepsState) {
+#ifdef HERMES_ENABLE_DEBUGGER
+  Runtime& runtime = runtimeOf(handle);
+  std::lock_guard lock(runtime.agentMutex);
+  if (!runtime.agent) return 0;
+
+  auto state = keepsState ? new facebook::hermes::cdp::State(runtime.agent->getState()) : nullptr;
+  runtime.agent.reset();
+
+  return reinterpret_cast<jlong>(state);
+#else
+  return 0;
+#endif
+}
+
+// A message from DevTools (UTF-8 JSON), from any thread: also while the JS thread is paused at a breakpoint.
+extern "C" JNIEXPORT void JNICALL
+Java_dev_nativue_JavaScriptRuntime_handleDebuggerMessage(JNIEnv* env, jobject, jlong handle, jbyteArray message) {
+#ifdef HERMES_ENABLE_DEBUGGER
+  Runtime& runtime = runtimeOf(handle);
+  jsize length = env->GetArrayLength(message);
+  std::string text(static_cast<size_t>(length), '\0');
+  env->GetByteArrayRegion(message, 0, length, reinterpret_cast<jbyte*>(text.data()));
+
+  std::lock_guard lock(runtime.agentMutex);
+  if (runtime.agent) runtime.agent->handleCommand(std::move(text));
+#endif
+}
+
+// On the JS thread, after scheduleDebuggerTasks.
+extern "C" JNIEXPORT void JNICALL Java_dev_nativue_JavaScriptRuntime_runDebuggerTasks(JNIEnv*, jobject, jlong handle) {
+#ifdef HERMES_ENABLE_DEBUGGER
+  runDebuggerTasks(runtimeOf(handle));
+#endif
+}
+
+// A state stopDebugger kept that no runtime takes.
+extern "C" JNIEXPORT void JNICALL Java_dev_nativue_JavaScriptRuntime_discardDebuggerState(JNIEnv*, jclass, jlong state) {
+#ifdef HERMES_ENABLE_DEBUGGER
+  delete reinterpret_cast<facebook::hermes::cdp::State*>(state);
+#endif
 }

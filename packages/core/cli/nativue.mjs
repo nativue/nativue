@@ -28,12 +28,14 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, watch } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { relative } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters, styleText } from 'node:util'
 import { APP_COMMANDS, runAppCommand } from './app-commands.mjs'
 import { compileToBytecode } from './hermes.mjs'
+import { installHermes } from './hermes-ios.mjs'
 import { hotPrelude } from './hot-prelude.mjs'
+import { createInspector } from './inspector.mjs'
 import { resolvePlugins } from './plugins.mjs'
 import { writeRouteTypes } from './routes.mjs'
 import { linkNativePackages, PLATFORMS, prebuild } from './prebuild.mjs'
@@ -314,6 +316,8 @@ async function dev() {
   // A source map, read once until the code changes: every message to the apps is a reload, an update
   // or a keepalive.
   const sourceMapsByFile = new Map()
+  // The last bundle an app downloaded, for DevTools: Hermes doesn't give a script's source back.
+  let lastBundle = null
   const sendToApps = (message) => {
     sourceMapsByFile.clear()
     connectedApps.forEach((response) => response.write(message))
@@ -415,7 +419,10 @@ async function dev() {
 
     const clientId = randomUUID()
     connectToVite(clientId)
-    const body = hotPrelude(clientId, `http://${request.headers.host}`) + (await bundle.text())
+    // Fetched by DevTools, on this computer: localhost, whatever address the app used.
+    const code = (await bundle.text()).replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '')
+    const body = `${hotPrelude(clientId, `http://${request.headers.host}`)}${code}\n//# sourceMappingURL=http://localhost:${PORT}/bundle.js.map\n`
+    lastBundle = body
     response.writeHead(200, {
       'Content-Type': 'application/javascript',
       'Content-Length': Buffer.byteLength(body),
@@ -578,9 +585,33 @@ async function dev() {
     response.writeHead(204).end()
   }
 
+  // Vite's map, shifted by the prelude's lines, for DevTools. Files outside src/ (nativue, Vue) are
+  // ignored: stepping skips them and the call stack hides them.
+  async function handleBundleSourceMap(_request, response) {
+    const { sourceMap, directory, lineOffset } = await sourceMapOf('main.bundle.js')
+    const appDirectory = resolve('src')
+    const ignoreList = sourceMap.sources.flatMap((source, index) =>
+      resolve(directory, source).startsWith(appDirectory + sep) ? [] : [index],
+    )
+
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.end(
+      JSON.stringify({
+        ...sourceMap,
+        mappings: ';'.repeat(lineOffset) + sourceMap.mappings,
+        ignoreList,
+      }),
+    )
+  }
+
+  const inspector = createInspector(PORT, (url) => (url === 'main.bundle.js' ? lastBundle : null))
   const routes = {
     '/events': handleEvents,
     '/bundle.js': handleBundle,
+    '/bundle.js.map': handleBundleSourceMap,
+    '/json': inspector.handleList,
+    '/json/list': inspector.handleList,
+    '/json/version': inspector.handleVersion,
     '/hot': handleHotMessage,
     '/symbolicate': handleSymbolicate,
     '/red-screen': handleRedScreen,
@@ -592,14 +623,16 @@ async function dev() {
   }
 
   http
-    .createServer((request, response) => {
+    // Chrome's discovery (chrome://inspect) asks for /json without a Host header.
+    .createServer({ requireHostHeader: false }, (request, response) => {
       const handle = routes[request.url] ?? handlePatch
       Promise.resolve(handle(request, response)).catch(() => {
         response.writeHead(400).end() // an aborted or oversized post: never take the server down
       })
     })
+    .on('upgrade', inspector.upgrade)
     // Limitation: Every interface, so phones reach it, and anyone on the network can download the bundle
-    // and drive the app (/command).
+    // and drive the app (/command), or debug it (/inspector).
     .listen(PORT, () => printDevServerHeader(process.stdin.isTTY))
 
   process.on('exit', stopAppBuilds)
@@ -797,8 +830,11 @@ function stopAppBuilds() {
   }
 }
 
-/** ios/ and android/ from nativue.config.ts, or, with `prebuild: false`, only the packages' links. */
-function generateNativeProjects(platforms, { force = false } = {}) {
+/**
+ * ios/ and android/ from nativue.config.ts, or, with `prebuild: false`, only the packages' links. Then
+ * the Hermes builds the iOS project links.
+ */
+async function generateNativeProjects(platforms, { force = false } = {}) {
   const directories = { appDirectory: process.cwd(), coreDirectory: frameworkPath('') }
   const changedPaths =
     appConfig.prebuild === false
@@ -806,6 +842,14 @@ function generateNativeProjects(platforms, { force = false } = {}) {
       : prebuild({ ...directories, config: appConfig, plugins: appPlugins, platforms, force })
 
   if (changedPaths.length > 0) console.log(`prebuild: ${changedPaths.length} file(s) updated`)
+  if (platforms.includes('ios') && existsSync('ios') && process.platform === 'darwin') {
+    // Offline, the JavaScript and Android still work: only an iOS build needs it.
+    await installHermes(resolve('ios')).catch((error) =>
+      console.warn(
+        styleText('yellow', `iOS builds need Hermes, which isn't here: ${error.message}`),
+      ),
+    )
+  }
 }
 
 const [command, ...args] = process.argv.slice(2)
@@ -813,9 +857,9 @@ const [command, ...args] = process.argv.slice(2)
 try {
   // Release builds run `build --no-prebuild`: Xcode and Gradle are using the projects already.
   if (command === 'dev' || (command === 'build' && !args.includes('--no-prebuild'))) {
-    generateNativeProjects(LOCAL_PLATFORMS)
+    await generateNativeProjects(LOCAL_PLATFORMS)
   }
-  if (command === 'run' && RUNNERS[args[0]]) generateNativeProjects([args[0]])
+  if (command === 'run' && RUNNERS[args[0]]) await generateNativeProjects([args[0]])
 
   if (command === 'prebuild') {
     if (appConfig.prebuild === false) {
@@ -825,7 +869,7 @@ try {
     }
 
     const platforms = PLATFORMS.filter((platform) => args.includes(platform))
-    generateNativeProjects(platforms.length > 0 ? platforms : PLATFORMS, {
+    await generateNativeProjects(platforms.length > 0 ? platforms : PLATFORMS, {
       force: args.includes('--force'),
     })
   } else if (command === 'dev') {

@@ -10,6 +10,7 @@ import {
   iosFonts,
   validateExtensionTargets,
 } from './app-config.mjs'
+import { HERMES_DIRECTORY } from './hermes-ios.mjs'
 import { applyMods } from './plugins.mjs'
 import { CLI_COMMAND_PATH, toPosixPath } from './link.mjs'
 import { pbxproj, plist } from './serialize.mjs'
@@ -40,6 +41,17 @@ cd "$SRCROOT/.."
 cp ios/App/main.bundle.js "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/main.bundle.js"
 `
 
+// Hermes is linked by the build settings (hermesBuildSettings), not as a file of the project: its build
+// changes with the configuration. Embedded and signed here as Xcode would.
+const EMBED_HERMES_SCRIPT = `set -e
+destination="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+mkdir -p "$destination"
+rsync -a --delete "$NATIVUE_HERMES_SLICE/hermesvm.framework" "$destination/"
+if [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
+  codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --preserve-metadata=identifier,entitlements "$destination/hermesvm.framework"
+fi
+`
+
 // The app's objects keep the ids the hand-written project had.
 const ID = {
   product: 'AA0000000000000000000001',
@@ -63,6 +75,7 @@ const ID = {
   devServerHostPhase: 'AA0000000000000000000020',
   embedExtensionsPhase: 'AA0000000000000000000021',
   productionBundlePhase: 'AA0000000000000000000022',
+  embedHermesPhase: 'AA0000000000000000000023',
 }
 // In PlugIns, where iOS looks for an app's extensions.
 const PLUGINS_FOLDER = 13
@@ -80,8 +93,21 @@ function configurationList(configurations) {
   }
 }
 
-function targetBuildSettings(app, hasEntitlements) {
+/** Hermes's debug build (with Chrome DevTools' agent) in Debug, its release build otherwise. */
+function hermesBuildSettings(build) {
+  const xcframework = `$(SRCROOT)/${HERMES_DIRECTORY}/${build}/hermesvm.xcframework`
+
   return {
+    FRAMEWORK_SEARCH_PATHS: '$(inherited) $(NATIVUE_HERMES_SLICE)',
+    'NATIVUE_HERMES_SLICE[sdk=iphoneos*]': `${xcframework}/ios-arm64`,
+    'NATIVUE_HERMES_SLICE[sdk=iphonesimulator*]': `${xcframework}/ios-arm64_x86_64-simulator`,
+    OTHER_LDFLAGS: '$(inherited) -framework hermesvm',
+  }
+}
+
+function targetBuildSettings(app, hasEntitlements, build) {
+  return {
+    ...hermesBuildSettings(build),
     ASSETCATALOG_COMPILER_APPICON_NAME: 'AppIcon',
     CODE_SIGN_ENTITLEMENTS: hasEntitlements ? ENTITLEMENTS_FILE : undefined,
     CODE_SIGN_STYLE: 'Automatic',
@@ -316,6 +342,7 @@ function appObjects(app, hasEntitlements) {
         ID.sourcesPhase,
         ID.frameworksPhase,
         ID.resourcesPhase,
+        ID.embedHermesPhase,
         ID.productionBundlePhase,
         ID.devServerHostPhase,
       ],
@@ -358,6 +385,15 @@ function appObjects(app, hasEntitlements) {
       shellPath: '/bin/sh',
       shellScript: DEV_SERVER_HOST_SCRIPT,
     },
+    [ID.embedHermesPhase]: {
+      ...buildPhase('PBXShellScriptBuildPhase'),
+      alwaysOutOfDate: 1,
+      inputPaths: [],
+      name: 'Embed Hermes',
+      outputPaths: [],
+      shellPath: '/bin/sh',
+      shellScript: EMBED_HERMES_SCRIPT,
+    },
     [ID.productionBundlePhase]: {
       ...buildPhase('PBXShellScriptBuildPhase'),
       alwaysOutOfDate: 1,
@@ -397,12 +433,12 @@ function appObjects(app, hasEntitlements) {
     },
     [ID.targetDebug]: {
       isa: 'XCBuildConfiguration',
-      buildSettings: targetBuildSettings(app, hasEntitlements),
+      buildSettings: targetBuildSettings(app, hasEntitlements, 'debug'),
       name: 'Debug',
     },
     [ID.targetRelease]: {
       isa: 'XCBuildConfiguration',
-      buildSettings: targetBuildSettings(app, hasEntitlements),
+      buildSettings: targetBuildSettings(app, hasEntitlements, 'release'),
       name: 'Release',
     },
     [ID.targetConfigurations]: configurationList([ID.targetDebug, ID.targetRelease]),
@@ -433,6 +469,7 @@ const COMMENTS = {
   [ID.devServerHostPhase]: 'Write Dev Server Host',
   [ID.embedExtensionsPhase]: 'Embed Foundation Extensions',
   [ID.productionBundlePhase]: 'Bundle for Production',
+  [ID.embedHermesPhase]: 'Embed Hermes',
 }
 
 function isDictionary(value) {

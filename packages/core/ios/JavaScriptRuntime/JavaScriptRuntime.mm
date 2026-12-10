@@ -6,6 +6,21 @@
 #include <hermes/hermes.h>
 #include <jsi/jsi.h>
 
+#ifdef HERMES_ENABLE_DEBUGGER
+// Hermes's own headers: their warnings aren't ours to fix.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshorten-64-to-32"
+#include <hermes/DebuggerAPI.h>
+#include <hermes/cdp/CDPAgent.h>
+#include <hermes/cdp/CDPDebugAPI.h>
+#pragma clang diagnostic pop
+
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <unordered_map>
+#endif
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -229,9 +244,67 @@ void installBlobCollector(jsi::Runtime &runtime, NativueNativeFunction release) 
 
 }  // namespace
 
+#ifdef HERMES_ENABLE_DEBUGGER
+namespace {
+
+// globalThis.__nativueDebuggerConsole(type, ...values): console.ts's calls, for DevTools, with the
+// values as they are and the stack. Hermes keeps the last ones for a DevTools that attaches later.
+void installDebuggerConsole(facebook::hermes::HermesRuntime &hermes, facebook::hermes::cdp::CDPDebugAPI &debugAPI) {
+  using facebook::hermes::cdp::ConsoleAPIType;
+
+  static const std::unordered_map<std::string, ConsoleAPIType> typesByName = {
+      {"log", ConsoleAPIType::kLog},
+      {"debug", ConsoleAPIType::kDebug},
+      {"info", ConsoleAPIType::kInfo},
+      {"error", ConsoleAPIType::kError},
+      {"warning", ConsoleAPIType::kWarning},
+      {"dir", ConsoleAPIType::kDir},
+      {"table", ConsoleAPIType::kTable},
+      {"trace", ConsoleAPIType::kTrace},
+      {"startGroup", ConsoleAPIType::kStartGroup},
+      {"startGroupCollapsed", ConsoleAPIType::kStartGroupCollapsed},
+      {"endGroup", ConsoleAPIType::kEndGroup},
+      {"clear", ConsoleAPIType::kClear},
+      {"assert", ConsoleAPIType::kAssert},
+  };
+  auto report = [&hermes, &debugAPI](jsi::Runtime &runtime, const jsi::Value &, const jsi::Value *arguments, size_t count) {
+    if (count == 0) return jsi::Value::undefined();
+
+    auto type = typesByName.find(arguments[0].asString(runtime).utf8(runtime));
+    if (type == typesByName.end()) return jsi::Value::undefined();
+
+    std::vector<jsi::Value> values;
+    for (size_t index = 1; index < count; index++) values.emplace_back(runtime, arguments[index]);
+    double timestamp = std::chrono::duration<double, std::milli>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+
+    debugAPI.addConsoleMessage(facebook::hermes::cdp::ConsoleMessage(
+        timestamp, type->second, std::move(values), hermes.getDebugger().captureStackTrace()));
+
+    return jsi::Value::undefined();
+  };
+
+  hermes.global().setProperty(
+      hermes,
+      "__nativueDebuggerConsole",
+      jsi::Function::createFromHostFunction(
+          hermes, jsi::PropNameID::forAscii(hermes, "__nativueDebuggerConsole"), 1, report));
+}
+
+}  // namespace
+#endif
+
 @implementation NativueJavaScriptRuntime {
   std::unique_ptr<facebook::hermes::HermesRuntime> _hermes;
   void (^_onError)(NSString *, NSString *);
+#ifdef HERMES_ENABLE_DEBUGGER
+  std::unique_ptr<facebook::hermes::cdp::CDPDebugAPI> _debugAPI;
+  std::unique_ptr<facebook::hermes::cdp::CDPAgent> _agent;
+  std::mutex _agentMutex;
+  // What the agent runs on the JS queue, from any thread: run by runDebuggerTasks.
+  std::deque<facebook::hermes::debugger::RuntimeTask> _debuggerTasks;
+  std::mutex _debuggerTasksMutex;
+#endif
 }
 
 - (instancetype)initWithFunctions:(NSDictionary<NSString *, id> *)functions
@@ -245,8 +318,96 @@ void installBlobCollector(jsi::Runtime &runtime, NativueNativeFunction release) 
   _hermes = facebook::hermes::makeHermesRuntime(config);
   _onError = onError;
   [self installNativeModule:functions];
+#ifdef HERMES_ENABLE_DEBUGGER
+  // Before the bundle runs, so DevTools attached later still finds its scripts.
+  _debugAPI = facebook::hermes::cdp::CDPDebugAPI::create(*_hermes);
+  installDebuggerConsole(*_hermes, *_debugAPI);
+#endif
 
   return self;
+}
+
+#ifdef HERMES_ENABLE_DEBUGGER
+// The agent and its API go before the runtime they use, and the tasks the agent queued as it went run
+// first, as it expects.
+- (void)dealloc {
+  {
+    std::lock_guard lock(_agentMutex);
+    _agent.reset();
+  }
+  [self runDebuggerTasks];
+  _debugAPI.reset();
+  _hermes.reset();
+}
+#endif
+
++ (void)discardDebuggerState:(void *)state {
+#ifdef HERMES_ENABLE_DEBUGGER
+  delete static_cast<facebook::hermes::cdp::State *>(state);
+#endif
+}
+
+- (void)startDebuggerWithState:(void *)state enableRuntime:(BOOL)enableRuntime enableDebugger:(BOOL)enableDebugger {
+#ifdef HERMES_ENABLE_DEBUGGER
+  using facebook::hermes::cdp::CDPAgent;
+  using facebook::hermes::cdp::State;
+
+  std::unique_ptr<State> keptState(static_cast<State *>(state));
+  __weak NativueJavaScriptRuntime *weakSelf = self;
+  auto enqueueRuntimeTask = [weakSelf](facebook::hermes::debugger::RuntimeTask task) {
+    NativueJavaScriptRuntime *runtime = weakSelf;
+    if (runtime == nil) return;
+
+    {
+      std::lock_guard lock(runtime->_debuggerTasksMutex);
+      runtime->_debuggerTasks.push_back(std::move(task));
+    }
+    if (runtime.onDebuggerTasks) runtime.onDebuggerTasks();
+  };
+  auto sendMessage = [weakSelf](const std::string &message) {
+    NativueJavaScriptRuntime *runtime = weakSelf;
+    NSString *text = [[NSString alloc] initWithBytes:message.data() length:message.size() encoding:NSUTF8StringEncoding];
+
+    if (runtime.onDebuggerMessage && text) runtime.onDebuggerMessage(text);
+  };
+
+  std::lock_guard lock(_agentMutex);
+  _agent = CDPAgent::create(1, *_debugAPI, enqueueRuntimeTask, sendMessage, keptState ? std::move(*keptState) : State());
+  if (enableRuntime) _agent->enableRuntimeDomain();
+  if (enableDebugger) _agent->enableDebuggerDomain();
+#endif
+}
+
+- (void *)stopDebuggerKeepingState:(BOOL)keepsState {
+#ifdef HERMES_ENABLE_DEBUGGER
+  std::lock_guard lock(_agentMutex);
+  if (!_agent) return nullptr;
+
+  auto state = keepsState ? new facebook::hermes::cdp::State(_agent->getState()) : nullptr;
+  _agent.reset();
+
+  return state;
+#else
+  return nullptr;
+#endif
+}
+
+- (void)handleDebuggerMessage:(NSString *)message {
+#ifdef HERMES_ENABLE_DEBUGGER
+  std::lock_guard lock(_agentMutex);
+  if (_agent) _agent->handleCommand(toStdString(message));
+#endif
+}
+
+- (void)runDebuggerTasks {
+#ifdef HERMES_ENABLE_DEBUGGER
+  std::deque<facebook::hermes::debugger::RuntimeTask> tasks;
+  {
+    std::lock_guard lock(_debuggerTasksMutex);
+    tasks.swap(_debuggerTasks);
+  }
+  for (auto &task : tasks) task(*_hermes);
+#endif
 }
 
 - (void)installNativeModule:(NSDictionary<NSString *, id> *)functions {

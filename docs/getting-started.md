@@ -132,6 +132,21 @@ check their work:
 With both apps connected, `--platform ios` or `--platform android` picks one for `tree`, `press` and
 `navigate`. `screenshot` reads the booted iOS simulator, or the first Android device `adb` sees.
 
+## Debugging
+
+Development builds run a JavaScript debugger that Chrome's DevTools (or Edge's, Brave's) attach to:
+breakpoints in your `.vue` and `.ts` files, stepping, the scope, and a console that runs code in the app
+and shows its `console.log`s as objects to expand.
+
+1. Open `chrome://inspect` and, once, add `localhost:40836` under "Discover network targets" →
+   Configure.
+2. With the dev server running and the app open, it shows as "Demo (iOS)" or "Demo (Android)" under
+   Remote Target: click **inspect**.
+3. In Sources, `Cmd+P` finds a file of `src`. Click a line number for a breakpoint.
+
+Stepping skips nativue's and Vue's code, and the call stack hides it. A DevTools left open reconnects
+after a reload, with its breakpoints.
+
 ## Errors
 
 In development, an error shows on a red screen with its message and stack, mapped to your source

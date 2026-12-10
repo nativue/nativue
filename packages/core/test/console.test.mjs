@@ -1,7 +1,7 @@
 // src/console.ts: how values print, as Node and browsers print them, and table, group and assert.
 import assert from 'node:assert'
 
-const { createConsole, formatValues } = await import('../src/console.ts')
+const { createConsole, formatValues, reportToDebugger } = await import('../src/console.ts')
 
 const printed = []
 const console = createConsole((level, text) => printed.push([level, text]))
@@ -129,5 +129,21 @@ for (const name of [
 ]) {
   console[name]('label')
 }
+
+// reportToDebugger: each call also reaches DevTools with its values as they are, and still prints.
+const reported = []
+const debuggedConsole = createConsole((level, text) => printed.push([level, text]))
+const order = { id: 42 }
+reportToDebugger(debuggedConsole, (type, ...values) => reported.push([type, ...values]))
+debuggedConsole.warn('Order', order)
+assert.deepEqual(reported.at(-1), ['warning', 'Order', order])
+assert.deepEqual(lastPrinted(), ['warn', 'Order { id: 42 }'])
+debuggedConsole.assert(true, 'fine')
+assert.equal(reported.length, 1)
+debuggedConsole.trace('there')
+assert.deepEqual(reported.at(-1), ['trace', 'there'])
+// The stack starts at the caller, not at the wrapper.
+assert.ok(lastPrinted()[1].split('\n')[1].includes('console.test.mjs'))
+assert.equal(reported.length, 2) // the trace printed through log without reporting a second time
 
 process.stdout.write('ok - console\n')
