@@ -3,15 +3,11 @@ package dev.nativue
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.ViewTreeObserver
 import android.widget.EditText
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import androidx.activity.ComponentActivity
-import androidx.annotation.RequiresApi
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.FragmentActivity
 import com.facebook.soloader.SoLoader
 
@@ -30,6 +26,7 @@ open class NativueActivity : FragmentActivity() {
         setContentView(rootView)
         keepSplashScreenUntilFirstRender(rootView)
         bridge = Bridge(this, rootView)
+        onBackPressedDispatcher.addCallback(this, backCallback)
         bridge.onCanGoBackChange = ::setHandlesBack
         bridge.start()
         // Recreated (a configuration change, a restored process): the URL was already opened.
@@ -71,14 +68,20 @@ open class NativueActivity : FragmentActivity() {
         bridge.onConfigurationChanged()
     }
 
-    /** Android 13+ takes back gestures only when registered for (predictive back); older versions call onBackPressed. */
-    private var predictiveBack: PredictiveBack? = null
+    /** Enabled while the app has somewhere to go back: otherwise back leaves it (predictive back included). */
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (bridge.goBack()) return
+
+            // Nothing to go back to after all: back leaves, this time, and the next one asks again.
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+            isEnabled = true
+        }
+    }
 
     private fun setHandlesBack(handlesBack: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-
-        val predictiveBack = predictiveBack ?: PredictiveBack(this) { bridge.goBack() }.also { predictiveBack = it }
-        predictiveBack.setRegistered(handlesBack)
+        backCallback.isEnabled = handlesBack
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
@@ -90,29 +93,9 @@ open class NativueActivity : FragmentActivity() {
         return true
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (!bridge.goBack()) super.onBackPressed()
-    }
-
     override fun onDestroy() {
         bridge.destroy()
         super.onDestroy()
-    }
-}
-
-/**
- * Its own class, created only on Android 13+: older versions can't load OnBackInvokedCallback, and a
- * release build crashes on launch if the activity itself refers to it.
- */
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class PredictiveBack(private val activity: ComponentActivity, onBack: () -> Unit) {
-    private val callback = OnBackInvokedCallback(onBack)
-
-    fun setRegistered(isRegistered: Boolean) {
-        val dispatcher = activity.onBackInvokedDispatcher
-        if (isRegistered) dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-        else dispatcher.unregisterOnBackInvokedCallback(callback)
     }
 }
 

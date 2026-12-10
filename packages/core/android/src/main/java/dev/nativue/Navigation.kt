@@ -1249,7 +1249,7 @@ class TabBarView(context: Context) : ContainerView(context), ThemeAware {
             val isStackInNestedTabBar = stack != null && nestedTabBar != null &&
                 generateSequence(stack as View) { it.parent as? View }.any { it === nestedTabBar }
 
-            if (isStackInNestedTabBar && nestedTabBar != null) return nestedTabBar.selectedTabCanGoBack
+            if (isStackInNestedTabBar) return nestedTabBar.selectedTabCanGoBack
 
             return stack?.canGoBack == true || nestedTabBar?.selectedTabCanGoBack == true
         }

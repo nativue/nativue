@@ -48,7 +48,7 @@ enum Alerts {
         if let transition = top.transitionCoordinator {
             // Too late to join the transition: it's ending, try again right after.
             if !transition.animate(alongsideTransition: nil, completion: { _ in presentAgain() }) {
-                DispatchQueue.main.async(execute: presentAgain)
+                Task { @MainActor in presentAgain() }
             }
             return
         }

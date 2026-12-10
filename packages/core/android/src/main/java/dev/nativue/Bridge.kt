@@ -997,7 +997,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         textInput.requestFocus()
         // After the keyboard has switched to the field, or it ignores the call.
         textInput.post {
-            activity.getSystemService(InputMethodManager::class.java).showSoftInput(textInput, InputMethodManager.SHOW_IMPLICIT)
+            activity.getSystemService(InputMethodManager::class.java).showSoftInput(textInput, 0)
         }
     }
 
