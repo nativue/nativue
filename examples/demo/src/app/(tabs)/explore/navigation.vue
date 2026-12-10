@@ -8,6 +8,8 @@ import { session } from '@/lib/session'
 import { colors } from '@/lib/theme'
 
 const router = useRouter()
+
+const ANIMATIONS = ['fade', 'slideFromBottom', 'slideFromLeft', 'none']
 const focusCount = ref(0)
 
 // Runs every time this screen comes back on top: after a pop, a modal, a tab switch.
@@ -41,6 +43,15 @@ const styles = computed(() =>
         @press="router.push('/explore/navigation/1?header=custom')"
       />
       <Button title="Open a stack with a shared header" @press="router.push('/custom-header')" />
+    </Section>
+
+    <Section title="Transitions" footer="The animation option: how a screen comes in and goes out.">
+      <Button
+        v-for="animation in ANIMATIONS"
+        :key="animation"
+        :title="`Push with ${animation}`"
+        @press="router.push(`/explore/navigation/1?animation=${animation}`)"
+      />
     </Section>
 
     <Section

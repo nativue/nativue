@@ -26,6 +26,12 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
+    /// "default", "none", "fade", "slideFromBottom", "slideFromRight" or "slideFromLeft": in and out.
+    var animation = "default"
+
+    /// Its own transition, which the swipe back can't follow.
+    var hasCustomTransition: Bool { ["fade", "slideFromBottom", "slideFromLeft"].contains(animation) }
+
     var sheetDetents: [Double] = [1] {
         didSet {
             // The same options rendered again: the sheet stays where it is.

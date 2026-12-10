@@ -90,6 +90,9 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
             (parent as? ScreenStackView)?.updateSheetGroups()
         }
 
+    /** "default", "none", "fade", "slideFromBottom", "slideFromRight" or "slideFromLeft": in and out. */
+    var animation = "default"
+
     val isModal: Boolean
         get() = stackPresentation != "push"
 
@@ -128,6 +131,9 @@ class ScreenView(context: Context) : ContainerView(context), ThemeAware {
 
     /** Sliding out with its sheet's group: it stays in it until it's removed. */
     var isLeavingWithSheet = false
+
+    /** Added on top, hidden until its slide in starts. */
+    var isWaitingToSlideIn = false
 
     /** A formSheet's heights, as fractions of its full height, smallest first: it opens at the smallest. */
     var sheetDetents = listOf(1f)
@@ -894,7 +900,15 @@ class ScreenStackView(context: Context) : ContainerView(context) {
         val previous = screens.getOrNull(screens.size - 2) ?: return
         if (!isLaidOut || screens.last() !== screen) return showTopScreens()
 
-        slideIn(screen, previous)
+        // After the batch that added it: a page's own options (its animation) come later in it.
+        screen.isWaitingToSlideIn = true
+        screen.visibility = View.INVISIBLE
+        post {
+            screen.isWaitingToSlideIn = false
+            val currentPrevious = screens.getOrNull(screens.size - 2)
+
+            if (screens.lastOrNull() === screen && currentPrevious != null) slideIn(screen, currentPrevious) else showTopScreens()
+        }
     }
 
     /** Called instead of removeView for a screen: the top one slides out first. */
@@ -946,29 +960,28 @@ class ScreenStackView(context: Context) : ContainerView(context) {
 
         val startOffsets = group.map { screen -> screen.translationY }
 
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = TRANSITION_DURATION_MS
-            interpolator = emphasizedInterpolator
-            addUpdateListener { animator ->
-                val progress = animator.animatedValue as Float
+        fun finish() {
+            group.forEach(::endViewTransition)
+            // Screens JS kept (only the sheet left, say) come back on their own.
+            group.filter { screen -> screen.parent === this@ScreenStackView }.forEach { screen ->
+                screen.isLeavingWithSheet = false
+                screen.translationY = 0f
+                screen.alpha = 1f
+            }
+            updateHeaders()
+            updateSheetGroups()
+            showTopScreens()
+        }
 
+        when (sheet.animation) {
+            "none" -> finish()
+            "fade" -> animate({ progress -> group.forEach { screen -> screen.alpha = 1 - progress } }, ::finish)
+            else -> animate({ progress ->
                 group.forEachIndexed { index, screen ->
                     screen.translationY = startOffsets[index] + (height - startOffsets[index]) * progress
                 }
                 invalidate() // the scrim follows the sheet
-            }
-            doOnEnd {
-                group.forEach(::endViewTransition)
-                // Screens JS kept (only the sheet left, say) come back on their own.
-                group.filter { screen -> screen.parent === this@ScreenStackView }.forEach { screen ->
-                    screen.isLeavingWithSheet = false
-                    screen.translationY = 0f
-                }
-                updateHeaders()
-                updateSheetGroups()
-                showTopScreens()
-            }
-            start()
+            }, ::finish)
         }
     }
 
@@ -979,33 +992,54 @@ class ScreenStackView(context: Context) : ContainerView(context) {
     }
 
     private fun slideIn(screen: ScreenView, previous: ScreenView) {
+        screen.visibility = View.VISIBLE
         previous.visibility = View.VISIBLE
         animateTransition(screen, entering = true, previous) { showTopScreens() }
     }
 
     /**
-     * Pushes slide horizontally, the previous screen moving a quarter of the way; modals slide up over
-     * the previous screen, which stays.
+     * By the screen's `animation`. Pushes slide horizontally by default, the previous screen moving a
+     * quarter of the way; modals slide up over the previous screen, which stays.
      */
     private fun animateTransition(screen: ScreenView, entering: Boolean, previous: ScreenView, onEnd: () -> Unit) {
-        val distance = if (screen.isModal) height.toFloat() else width.toFloat()
-        val startOffset = if (screen.isModal) screen.translationY.takeIf { !entering } ?: distance else if (entering) distance else 0f
+        when (screen.animation) {
+            "none" -> return onEnd()
+            "fade" -> return fade(screen, entering, onEnd)
+        }
+
+        // A modal slides up whatever its slide, as on iOS.
+        val isVertical = screen.isModal || screen.animation == "slideFromBottom"
+        val direction = if (!isVertical && screen.animation == "slideFromLeft") -1f else 1f
+        val distance = (if (isVertical) height else width) * direction
+        // A sheet dragged down leaves from where it is.
+        val startOffset = if (entering) distance else if (isVertical) screen.translationY else 0f
         val endOffset = if (entering) 0f else distance
-        val previousShift = if (screen.isModal) 0f else -width / 4f
+        val previousShift = if (isVertical) 0f else -width / 4f * direction
 
         fun moveScreens(progress: Float) {
             val offset = startOffset + (endOffset - startOffset) * progress
-            if (screen.isModal) screen.translationY = offset else screen.translationX = offset
-            // Covered (offset 0), the previous screen sits a quarter to the left; uncovered, in place.
+            if (isVertical) screen.translationY = offset else screen.translationX = offset
+            // Covered (offset 0), the previous screen sits a quarter of the way over; uncovered, in place.
             previous.translationX = previousShift * (1 - offset / distance)
             invalidate() // the scrim follows the sheet
         }
 
-        moveScreens(0f) // before the first frame draws, or the entering screen flashes in place
+        animate(::moveScreens, onEnd)
+    }
+
+    private fun fade(screen: ScreenView, entering: Boolean, onEnd: () -> Unit) {
+        animate({ progress -> screen.alpha = if (entering) progress else 1 - progress }) {
+            screen.alpha = 1f
+            onEnd()
+        }
+    }
+
+    private fun animate(step: (progress: Float) -> Unit, onEnd: () -> Unit) {
+        step(0f) // before the first frame draws, or the entering screen flashes in place
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = TRANSITION_DURATION_MS
             interpolator = emphasizedInterpolator
-            addUpdateListener { animator -> moveScreens(animator.animatedValue as Float) }
+            addUpdateListener { animator -> step(animator.animatedValue as Float) }
             doOnEnd(onEnd)
             start()
         }
@@ -1038,7 +1072,7 @@ class ScreenStackView(context: Context) : ContainerView(context) {
         val coveredIndex = if (sheet != null) screens.indexOf(sheet) - 1 else topIndex
 
         screens.forEachIndexed { index, screen ->
-            screen.visibility = if (index >= coveredIndex) View.VISIBLE else View.INVISIBLE
+            screen.visibility = if (index >= coveredIndex && !screen.isWaitingToSlideIn) View.VISIBLE else View.INVISIBLE
             screen.translationX = 0f
             // A sheet's screens: where its drag or settle put them.
             if (screen.sheetOwner == null && (index != topIndex || !screen.isModal)) screen.translationY = 0f
