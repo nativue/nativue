@@ -779,6 +779,9 @@ final class Bridge {
             }
             return node
 
+        case "NavigationIcon":
+            return NativeNode(view: NavigationIconView(frame: .zero), measuresContent: false)
+
         case "TextInput":
             return NativeNode(view: makeTextInput(id: id), measuresContent: true)
 
@@ -791,6 +794,13 @@ final class Bridge {
                 dispatchEvent("tabchange", toNodeId: id, payload: ["index": index])
             }
             return NativeNode(view: tabBar, measuresContent: false)
+
+        case "Pager":
+            let pager = PagerView()
+            pager.onPageSelect = { [unowned self] index in
+                dispatchEvent("pageselect", toNodeId: id, payload: ["index": index])
+            }
+            return NativeNode(view: pager, measuresContent: false)
 
         case "Screen":
             let screen = ScreenController()
@@ -983,6 +993,13 @@ final class Bridge {
     private func setAnimatedEvent(_ event: String, mapping: [String: Int]?, onNodeId id: Int) {
         guard let node = nodesById[id] else { return }
 
+        if let pager = node.view as? PagerView, event == "pagescroll" {
+            pager.onPositionChange = mapping?["position"].map { nodeId in
+                { [unowned self] position in animatedGraph.setValue(position, ofNode: nodeId) }
+            }
+            return
+        }
+
         guard let scrollView = node.view as? VueScrollView, event == "scroll" else {
             return gestureReporter(forNodeId: id).setAnimatedMapping(event, mapping)
         }
@@ -1090,6 +1107,7 @@ final class Bridge {
 
         case "selectedIndex":
             (node.view as? TabBarView)?.select(index: value as? Int ?? 0)
+            (node.view as? PagerView)?.select(index: value as? Int ?? 0)
 
         case "drawerOpen":
             (node.view as? DrawerLayoutView)?.setOpen(isTruthyAttribute(value))
@@ -1108,6 +1126,15 @@ final class Bridge {
 
         case "headerLeftItems":
             screenController(id)?.setHeaderItems(value, side: "left")
+
+        case "navigationIcon":
+            (node.view as? NavigationIconView)?.icon = value as? [String: Any] ?? [:]
+
+        case "iconSize":
+            (node.view as? NavigationIconView)?.size = CGFloat((value as? NSNumber)?.doubleValue ?? 24)
+
+        case "iconTint":
+            (node.view as? NavigationIconView)?.tintColor = UIColor(rgba: value as Any)
 
         case "headerSearchBar":
             screenController(id)?.setSearchBar(value as? [String: Any])

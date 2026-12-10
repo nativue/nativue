@@ -1082,6 +1082,19 @@ press(buttonTitled('Reset the visits', navigationId))
 await settle()
 assert.ok(renderedTexts(navigationId).includes('/explore/navigation'))
 
+// <TopTabs>: the tabs over a Pager of their pages; a swipe (pageselect) or a tap on a tab switches.
+const topTabsId = await open('explore/top-tabs')
+const topTabsPagerId = descendantOfType(topTabsId, 'Pager')
+assert.equal(childScreenIds(topTabsPagerId).length, 3)
+assert.equal(viewsById[topTabsPagerId].props.selectedIndex, 0)
+globalThis.__dispatch(topTabsPagerId, 'pageselect', { index: 2 })
+await settle()
+assert.equal(viewsById[topTabsPagerId].props.selectedIndex, 2)
+press(pressableContaining('Popular', topTabsId))
+await settle()
+assert.equal(viewsById[topTabsPagerId].props.selectedIndex, 1)
+assert.equal(await open('explore/navigation'), navigationId)
+
 // <Stack.Protected :guard>: Account can't open while signed out (a deep link neither), Sign in can, and
 // each screen leaves when its guard turns falsy (the session is null when signed out).
 press(buttonTitled('Open the account', navigationId))

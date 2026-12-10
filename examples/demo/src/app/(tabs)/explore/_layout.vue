@@ -3,5 +3,7 @@ import { Stack } from '@nativue/core/router'
 </script>
 
 <template>
-  <Stack />
+  <Stack>
+    <Stack.Screen name="top-tabs" :options="{ headerShown: true, title: 'Top tabs' }" />
+  </Stack>
 </template>

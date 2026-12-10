@@ -28,8 +28,8 @@ import kotlin.math.roundToInt
 // stack and the selected tab; what the user does natively (back, a dragged sheet, a tab tap) is
 // reported so JS updates them.
 
-private const val TRANSITION_DURATION_MS = 350L
-private val emphasizedInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+internal const val TRANSITION_DURATION_MS = 350L
+internal val emphasizedInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
 private const val SCRIM = 0x52000000
 
 fun View.dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
