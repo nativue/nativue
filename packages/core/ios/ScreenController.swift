@@ -26,7 +26,6 @@ final class ScreenController: UIViewController, ContentRoot {
 
     var isModal: Bool { stackPresentation != "push" }
 
-    /// A formSheet's heights, as fractions of its full height: it opens at the smallest.
     var sheetDetents: [Double] = [1] {
         didSet {
             // The same options rendered again: the sheet stays where it is.
@@ -36,7 +35,6 @@ final class ScreenController: UIViewController, ContentRoot {
         }
     }
 
-    /// On the first screen of a formSheet's group, once it's in its navigation controller.
     func applySheetDetents() {
         guard stackPresentation == "formSheet", navigationController?.viewControllers.first === self,
               let sheet = navigationController?.sheetPresentationController
