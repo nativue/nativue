@@ -603,7 +603,9 @@ async function dev() {
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true)
     process.stdin.on('data', (key) => {
-      if (key[0] === 3) process.exit(130) // ctrl+c, which raw mode turns into a key (exit stops the builds)
+      // ctrl+c, which raw mode turns into a key: the way to stop, so not a failure npm reports (exit
+      // stops the builds).
+      if (key[0] === 3) process.exit(0)
 
       const pressed = key.toString().toLowerCase()
 
