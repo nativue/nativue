@@ -69,6 +69,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
     private val javaScriptHandler = startJavaScriptThread()
     private val isDebuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    private val debugger =
+        if (isDebuggable) Debugger(activity.applicationInfo.loadLabel(activity.packageManager).toString(), ::evaluate) else null
     private val density = activity.resources.displayMetrics.density
     private val storage = KeyValueStorage(activity)
     private val pluginRegistry = PluginRegistry.get(activity)
@@ -158,8 +160,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         if (pluginRegistry.sendToJavaScript === sendToJavaScript) pluginRegistry.sendToJavaScript = { _, _ -> }
         pluginRegistry.activityDestroyed(activity)
         reloadConnection?.disconnect()
+        debugger?.close()
         animatedGraph.reset() // a looping animation would keep running on the dead views
         javaScriptHandler.post {
+            runtime?.let { debugger?.detach(it, keepsState = false) }
             runtime?.destroy()
             runtime = null
             Looper.myLooper()?.quit()
@@ -278,9 +282,14 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             blobStore.removeAll()
             enqueue(::resetNodeTree)
 
+            val keptDebuggerState = runtime?.let { debugger?.detach(it, keepsState = true) } ?: 0
             runtime?.destroy()
-            runtime = JavaScriptRuntime(nativeFunctions(), ::reportError)
-            runtime?.evaluate(bundle, "main.bundle.js")
+
+            val newRuntime = JavaScriptRuntime(nativeFunctions(), ::reportError, debugger)
+
+            runtime = newRuntime
+            debugger?.attach(newRuntime, devServerURL, keptDebuggerState)
+            newRuntime.evaluate(bundle, "main.bundle.js")
         }
     }
 
@@ -730,7 +739,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     }
 
     private fun downloadAndRun() {
-        val bundle = download(URL("$devServerURL/bundle.js"))
+        // The platform: DevTools' source of the bundle is the one this app runs.
+        val bundle = download(URL("$devServerURL/bundle.js?platform=android"))
         Log.i(TAG, "reload")
         mainHandler.post { run(bundle) }
     }

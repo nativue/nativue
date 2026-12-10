@@ -14,23 +14,18 @@ let package = Package(
             path: "ios",
             exclude: ["JavaScriptRuntime"]
         ),
+        // Hermes itself isn't a dependency here: the app's Xcode project links and embeds it
+        // (cli/hermes-ios.mjs), its debug build in Debug, which has Chrome DevTools' agent, and its
+        // release build otherwise. A binary target can't change with the configuration.
         .target(
             name: "JavaScriptRuntime",
-            dependencies: ["hermesvm"],
             path: "ios/JavaScriptRuntime",
             exclude: ["vendor/hermes/LICENSE"],
             cxxSettings: [
                 .headerSearchPath("vendor"),
                 .headerSearchPath("../../android/src/main/cpp/jsi"),
+                .define("HERMES_ENABLE_DEBUGGER", .when(configuration: .debug)),
             ]
-        ),
-        // The iOS slices of hermes-ios (Maven Central), the same Hermes version as hermes-android in
-        // android/build.gradle.kts and hermes-compiler in package.json: bytecode only runs on the Hermes
-        // that compiled it.
-        .binaryTarget(
-            name: "hermesvm",
-            url: "https://github.com/nativue/nativue/releases/download/hermes-260318099.0.8/hermesvm.xcframework.zip",
-            checksum: "9147f0187b5790e6c478cfd3de4de585666fa2af34a67dc8a0e8243ff0ff580d"
         ),
     ],
     cxxLanguageStandard: .cxx20

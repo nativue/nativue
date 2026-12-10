@@ -12,7 +12,7 @@ updates:
         patterns: ['*']
         update-types: ['minor', 'patch']
     ignore:
-      # Must be the Hermes the apps embed (Package.swift, android/build.gradle.kts): updated together, by hand.
+      # Must be the Hermes the apps embed (cli/hermes-ios.mjs, android/build.gradle.kts): updated together, by hand.
       - dependency-name: hermes-compiler
       # vue-tsc (Volar) needs typescript below 7.
       - dependency-name: typescript

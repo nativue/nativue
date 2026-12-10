@@ -26,6 +26,10 @@ final class Bridge {
     // Limitation: GCD threads have a 512 KB stack; move to a Thread with a bigger stack if deep trees hit
     // "RangeError: Maximum call stack size exceeded".
     private let javaScriptQueue = DispatchQueue(label: "dev.nativue.javascript", qos: .userInteractive)
+    #if DEBUG
+    // Only touched on javaScriptQueue.
+    private lazy var debugger = Debugger { [unowned self] work in evaluate(work) }
+    #endif
 
     // Only touched on javaScriptQueue.
     private var runtime: JavaScriptRuntime?
@@ -166,7 +170,13 @@ final class Bridge {
             blobStore.removeAll()
             enqueue { [unowned self] in resetNodeTree() }
 
+            #if DEBUG
+            let keptDebuggerState = runtime.flatMap { debugger.detach($0) }
+            #endif
             runtime = makeRuntime()
+            #if DEBUG
+            if let runtime { debugger.attach(runtime, keptState: keptDebuggerState) }
+            #endif
             runtime?.evaluate(bundle, sourceURL: "main.bundle.js")
         }
     }
@@ -331,7 +341,8 @@ final class Bridge {
     }
 
     @MainActor func reload() async throws {
-        let data = try await download(Self.devServerURL.appendingPathComponent("bundle.js"))
+        // The platform: DevTools' source of the bundle is the one this app runs.
+        let data = try await download(URL(string: "bundle.js?platform=ios", relativeTo: Self.devServerURL)!)
         print("[nativue] reload")
         run(data)
     }

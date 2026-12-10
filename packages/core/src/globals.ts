@@ -31,6 +31,8 @@ declare global {
   var __blobCollector: ((blobId: string) => object) | undefined
 
   var console: ReturnType<typeof createConsole>
+  /** Development builds: from the runtime, a console call for Chrome DevTools. */
+  var __nativueDebuggerConsole: ((type: string, ...values: unknown[]) => void) | undefined
   /** Development: the hot client's, sending what the console prints to the dev server. */
   var __nativueOnLog: ((level: LogLevel, text: string) => void) | undefined
   /** Development: what the dev server's commands (`nativue tree`, `press`, `navigate`) call. */

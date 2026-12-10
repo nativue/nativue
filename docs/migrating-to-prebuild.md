@@ -81,5 +81,19 @@ struct MainApp: App {
 }
 ```
 
+Since 0.28, the app's target links Hermes itself, its debug build in Debug: nativue downloads both to
+`ios/.nativue/hermes`. Add to the App target's build settings, for Debug (`debug`) and Release
+(`release`):
+
+| Setting                                      | Value                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `NATIVUE_HERMES_SLICE[sdk=iphoneos*]`        | `$(SRCROOT)/.nativue/hermes/debug/hermesvm.xcframework/ios-arm64`                  |
+| `NATIVUE_HERMES_SLICE[sdk=iphonesimulator*]` | `$(SRCROOT)/.nativue/hermes/debug/hermesvm.xcframework/ios-arm64_x86_64-simulator` |
+| `FRAMEWORK_SEARCH_PATHS`                     | `$(inherited) $(NATIVUE_HERMES_SLICE)`                                             |
+| `OTHER_LDFLAGS`                              | `$(inherited) -framework hermesvm`                                                 |
+
+and the "Embed Hermes" script phase of a generated project (`npx nativue prebuild` in a scratch copy
+shows it).
+
 To start from what nativue generates: run `npx nativue prebuild` once with the full config, then
 replace every field but `plugins` with `prebuild: false`, and commit the folders.

@@ -42,10 +42,7 @@ export function createConsole(write: (level: LogLevel, text: string) => void) {
     error: printer('error'),
 
     trace(...values: unknown[]) {
-      // The stack's first lines are the Error's and this function's frame.
-      const stack = (new Error().stack ?? '').split('\n').slice(2).join('\n')
-
-      emit('log', `Trace: ${formatValues(values)}\n${stack}`)
+      emit('log', traceText(values))
     },
 
     table(data: unknown, columns?: string[]) {
@@ -82,6 +79,61 @@ export function createConsole(write: (level: LogLevel, text: string) => void) {
     timeEnd: doNothing,
     timeLog: doNothing,
     timeStamp: doNothing,
+  }
+}
+
+/** The values, then the stack from the caller of the function that calls this one. */
+function traceText(values: unknown[]) {
+  // The stack's first lines are the Error's, this function's frame and its caller's.
+  const stack = (new Error().stack ?? '').split('\n').slice(3).join('\n')
+
+  return `Trace: ${formatValues(values)}\n${stack}`
+}
+
+/** The console methods DevTools shows, by the type Hermes's debugger gives them. */
+const DEBUGGER_TYPES = {
+  log: 'log',
+  info: 'info',
+  debug: 'debug',
+  warn: 'warning',
+  error: 'error',
+  table: 'table',
+  dir: 'dir',
+  group: 'startGroup',
+  groupCollapsed: 'startGroupCollapsed',
+  groupEnd: 'endGroup',
+  clear: 'clear',
+} as const
+
+/**
+ * Development builds: each call also goes to Chrome DevTools (`report`, from the runtime), with its
+ * values as they are, objects to expand.
+ */
+export function reportToDebugger(
+  console: ReturnType<typeof createConsole>,
+  report: (type: string, ...values: unknown[]) => void,
+) {
+  // Before they're wrapped: these print without reporting again.
+  const { assert, log } = console
+
+  for (const [method, type] of Object.entries(DEBUGGER_TYPES)) {
+    const print = console[method as keyof typeof DEBUGGER_TYPES] as (...values: unknown[]) => void
+
+    console[method as keyof typeof DEBUGGER_TYPES] = (...values: unknown[]) => {
+      report(type, ...values)
+      print(...values)
+    }
+  }
+
+  // Its own trace: the console's would start at this wrapper.
+  console.trace = (...values: unknown[]) => {
+    report('trace', ...values)
+    log(traceText(values))
+  }
+
+  console.assert = (condition?: unknown, ...values: unknown[]) => {
+    if (!condition) report('assert', ...values)
+    assert(condition, ...values)
   }
 }
 

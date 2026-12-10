@@ -60,6 +60,7 @@
 				AA0000000000000000000007 /* Sources */,
 				AA0000000000000000000003 /* Frameworks */,
 				AA0000000000000000000008 /* Resources */,
+				AA0000000000000000000023 /* Embed Hermes */,
 				AA0000000000000000000022 /* Bundle for Production */,
 				AA0000000000000000000020 /* Write Dev Server Host */,
 			);
@@ -152,6 +153,21 @@
 			shellPath = /bin/sh;
 			shellScript = "# A build other than Debug bundles the app itself, so it never ships the development bundle.\n[ \"$CONFIGURATION\" = \"Debug\" ] && exit 0\n[ -f \"$SRCROOT/.nativue/cli-command\" ] && { read -r node; read -r cli; } < \"$SRCROOT/.nativue/cli-command\"\nif [ ! -x \"$node\" ] || [ ! -f \"$cli\" ]; then\n  echo \"error: no node or nativue CLI at the paths of the last prebuild: run npx nativue prebuild\"\n  exit 1\nfi\nset -e\ncd \"$SRCROOT/..\"\n\"$node\" \"$cli\" build --production --no-prebuild\ncp ios/App/main.bundle.js \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/main.bundle.js\"\n";
 		};
+		AA0000000000000000000023 /* Embed Hermes */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Embed Hermes";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\ndestination=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$destination\"\nrsync -a --delete \"$NATIVUE_HERMES_SLICE/hermesvm.framework\" \"$destination/\"\nif [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ]; then\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --preserve-metadata=identifier,entitlements \"$destination/hermesvm.framework\"\nfi\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -199,11 +215,15 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ABCDE12345;
+				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(NATIVUE_HERMES_SLICE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Tom's App";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.2.0;
+				"NATIVUE_HERMES_SLICE[sdk=iphoneos*]" = "$(SRCROOT)/.nativue/hermes/debug/hermesvm.xcframework/ios-arm64";
+				"NATIVUE_HERMES_SLICE[sdk=iphonesimulator*]" = "$(SRCROOT)/.nativue/hermes/debug/hermesvm.xcframework/ios-arm64_x86_64-simulator";
+				OTHER_LDFLAGS = "$(inherited) -framework hermesvm";
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.tomsapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -218,11 +238,15 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = ABCDE12345;
+				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(NATIVUE_HERMES_SLICE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Tom's App";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.2.0;
+				"NATIVUE_HERMES_SLICE[sdk=iphoneos*]" = "$(SRCROOT)/.nativue/hermes/release/hermesvm.xcframework/ios-arm64";
+				"NATIVUE_HERMES_SLICE[sdk=iphonesimulator*]" = "$(SRCROOT)/.nativue/hermes/release/hermesvm.xcframework/ios-arm64_x86_64-simulator";
+				OTHER_LDFLAGS = "$(inherited) -framework hermesvm";
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.tomsapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = "1,2";

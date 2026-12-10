@@ -32,7 +32,7 @@
     }
   },
   "scripts": {
-    "test": "(cd ../../examples/demo && nativue build) && node test/test.mjs && node test/gradients.test.mjs && node test/console.test.mjs && node test/status-bar-style.test.mjs && node test/native-events.test.mjs && node test/routes.test.mjs && node test/hermes.test.mjs && node test/prebuild.test.mjs",
+    "test": "(cd ../../examples/demo && nativue build) && node test/test.mjs && node test/gradients.test.mjs && node test/console.test.mjs && node test/status-bar-style.test.mjs && node test/native-events.test.mjs && node test/routes.test.mjs && node test/hermes.test.mjs && node test/inspector.test.mjs && node test/prebuild.test.mjs",
     "typecheck": "vue-tsc"
   },
   "dependencies": {
@@ -41,7 +41,8 @@
     "hermes-compiler": "260318099.0.8",
     "vite": "^8.4.2",
     "vue": "^3.5.47",
-    "whatwg-fetch": "^3.6.20"
+    "whatwg-fetch": "^3.6.20",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
