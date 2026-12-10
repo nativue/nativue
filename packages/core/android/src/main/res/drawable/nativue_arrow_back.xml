@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The header's back arrow (Lucide's arrow-left), tinted by its button. -->
+<!-- The header's back arrow (Material Symbols' arrow_back), tinted by its button. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:pathData="M19,12H5M12,19l-7,-7 7,-7"
-        android:strokeWidth="2"
-        android:strokeColor="#FF000000"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M313,-440l224,224 -57,56 -320,-320 320,-320 57,56 -224,224h487v80H313Z" />
+    </group>
 </vector>

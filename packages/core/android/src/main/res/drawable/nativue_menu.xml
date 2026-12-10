@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A <Drawer> screen's menu icon (Lucide's menu), tinted by its button. -->
+<!-- A <Drawer> screen's menu icon (Material Symbols' menu), tinted by its button. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:pathData="M4,6h16M4,12h16M4,18h16"
-        android:strokeWidth="2"
-        android:strokeColor="#FF000000"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M120,-240v-80h720v80H120Zm0,-200v-80h720v80H120Zm0,-200v-80h720v80H120Z" />
+    </group>
 </vector>
