@@ -19,12 +19,13 @@ system back gesture on Android.
 Read the params in the screen:
 
 ```ts
-import { useLocalSearchParams } from '@nativue/core/router'
+import { useParams } from '@nativue/core/router'
 
-const { id } = useLocalSearchParams<{ id: string }>()
+const { id } = useParams<{ id: string }>()
 ```
 
-Query strings are params too: `/search?q=shoes` gives `q`.
+Query strings are params too: `/search?q=shoes` gives `q`, and a key repeated gives an array:
+`/search?tag=a&tag=b` gives `tag` as `['a', 'b']`.
 
 ## Layouts
 
@@ -449,9 +450,13 @@ router.replace('/login') // swaps the current screen (or goes back to /login if 
 router.back() // closes the current screen, or a modal
 router.canGoBack() // whether back() has somewhere to go
 router.dismissAll() // back to the first screen of the stack
+router.setParams({ q: 'shoes' }) // the focused screen's query, in place; undefined removes one
 ```
 
 Opening a route in another tab switches to that tab.
+
+`setParams` changes the query of the screen in focus, which may not be the one calling it after an
+`await`. A path param (`[id]`) stays: navigate to the other path instead.
 
 ## Modals and sheets
 
@@ -515,7 +520,12 @@ useFocusEffect(() => {
 })
 ```
 
-`usePathname()` returns the screen's path, as it was when the screen opened.
+`usePathname()` returns the screen's path as a ref: it follows a tab opened again at another path. `useSegments()` returns the focused route's file segments, groups included, from a
+page or a layout:
+
+```ts
+const segments = useSegments() // on src/app/(tabs)/items/[id].vue: ['(tabs)', 'items', '[id]']
+```
 
 ## Deep links
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, LayoutAnimation, StyleSheet, watch, type Style } from 'vue'
-import { Link, Stack, useLocalSearchParams, useRouter } from '@nativue/core/router'
+import { Link, Stack, useParams, useRouter } from '@nativue/core/router'
 import FieldRow from '@/components/FieldRow.vue'
 import Page from '@/components/Page.vue'
 import Section from '@/components/Section.vue'
@@ -8,7 +8,7 @@ import { findItem, items, removeItem } from '@/lib/store'
 import { colors } from '@/lib/theme'
 
 const router = useRouter()
-const { id } = useLocalSearchParams<{ id: string }>()
+const { id } = useParams<{ id: string }>()
 const item = computed(() => findItem(id))
 const nextItem = computed(() => item.value && items.value[items.value.indexOf(item.value) + 1])
 

@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, StyleSheet } from 'vue'
-import { Stack, useFocusEffect, useRouter } from '@nativue/core/router'
+import {
+  Stack,
+  useFocusEffect,
+  useParams,
+  usePathname,
+  useRouter,
+  useSegments,
+} from '@nativue/core/router'
 import Page from '@/components/Page.vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
 import Section from '@/components/Section.vue'
@@ -11,6 +18,9 @@ const router = useRouter()
 
 const ANIMATIONS = ['fade', 'slideFromBottom', 'slideFromLeft', 'none']
 const focusCount = ref(0)
+const params = useParams<{ visits?: string }>()
+const pathname = usePathname()
+const segments = useSegments()
 
 // Runs every time this screen comes back on top: after a pop, a modal, a tab switch.
 useFocusEffect(() => {
@@ -105,6 +115,25 @@ const styles = computed(() =>
 
     <Section title="Drawer" footer="Items switched from a panel that slides in from the edge.">
       <Button title="Open a drawer" @press="router.push('/drawer')" />
+    </Section>
+
+    <Section
+      title="Route"
+      footer="usePathname and useSegments follow the route; router.setParams changes this screen's params in place."
+    >
+      <Text :style="styles.code">
+        {{ pathname }}{{ params.visits ? `?visits=${params.visits}` : '' }}
+      </Text>
+      <Text :style="styles.code">{{ segments.join(' / ') }}</Text>
+      <Button
+        title="Count a visit with setParams"
+        @press="router.setParams({ visits: String(Number(params.visits ?? 0) + 1) })"
+      />
+      <Button
+        v-if="params.visits"
+        title="Reset the visits"
+        @press="router.setParams({ visits: undefined })"
+      />
     </Section>
   </Page>
 </template>

@@ -1063,6 +1063,19 @@ globalThis.__dispatch(topRootScreenId(), 'dismissed')
 await settle()
 assert.equal(rootScreenIds().length, 1)
 
+// usePathname and useSegments follow the route; router.setParams changes the focused screen's params.
+assert.ok(renderedTexts(navigationId).includes('/explore/navigation'))
+assert.ok(renderedTexts(navigationId).includes('(tabs) / explore / navigation'))
+press(buttonTitled('Count a visit with setParams', navigationId))
+await settle()
+assert.ok(renderedTexts(navigationId).includes('/explore/navigation?visits=1'))
+press(buttonTitled('Count a visit with setParams', navigationId))
+await settle()
+assert.ok(renderedTexts(navigationId).includes('/explore/navigation?visits=2'))
+press(buttonTitled('Reset the visits', navigationId))
+await settle()
+assert.ok(renderedTexts(navigationId).includes('/explore/navigation'))
+
 // <Stack.Protected :guard>: Account can't open while signed out (a deep link neither), Sign in can, and
 // each screen leaves when its guard turns falsy (the session is null when signed out).
 press(buttonTitled('Open the account', navigationId))
