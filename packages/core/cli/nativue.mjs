@@ -33,6 +33,7 @@ import { APP_COMMANDS, runAppCommand } from './app-commands.mjs'
 import { compileToBytecode } from './hermes.mjs'
 import { hotPrelude } from './hot-prelude.mjs'
 import { resolvePlugins } from './plugins.mjs'
+import { writeRouteTypes } from './routes.mjs'
 import { linkNativePackages, PLATFORMS, prebuild } from './prebuild.mjs'
 import { runOnAndroid, runOnIOS } from './run.mjs'
 import { keepStatusBarStyle } from './status-bar-style.mjs'
@@ -228,6 +229,7 @@ function viteConfig({ mode, plugins = [] }) {
       }),
       ignoreStyleBlocks(),
       lowerAsyncGenerators(),
+      routeTypes(),
       ...APP_VITE_PLUGINS,
       finishBundle(mode),
       ...plugins,
@@ -256,6 +258,18 @@ function viteConfig({ mode, plugins = [] }) {
       outDir: BUNDLE_DIRECTORY,
       emptyOutDir: false,
       minify: mode === 'production',
+    },
+  }
+}
+
+// src/routes.d.ts follows src/app: written on each build, and when a route file comes or goes.
+function routeTypes() {
+  return {
+    name: 'nativue-route-types',
+    buildStart: () => writeRouteTypes(),
+
+    watchChange(file, { event }) {
+      if (event !== 'update' && file.replaceAll('\\', '/').includes('/src/app/')) writeRouteTypes()
     },
   }
 }

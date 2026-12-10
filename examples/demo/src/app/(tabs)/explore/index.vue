@@ -94,7 +94,7 @@ const styles = computed(() =>
     </View>
 
     <Section v-for="section in demoSections" :key="section.title" :title="section.title" flush>
-      <template v-for="(demo, index) in section.demos" :key="demo.href">
+      <template v-for="(demo, index) in section.demos" :key="demo.title">
         <View v-if="index > 0" :style="styles.separator" />
         <DemoRow :demo="demo" />
       </template>

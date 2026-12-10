@@ -48,9 +48,55 @@ import { FOCUS_KEY, useIsFocused } from './focus'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
 import { addDevTools, isDevelopment } from './dev-tools'
+import { Linking } from './linking'
 import { createApp } from './renderer'
 
 export type Params = Record<string, string | string[]>
+
+/** The app's routes: nativue writes them to src/routes.d.ts from the files in src/app. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface AppRoutes {}
+
+/** A route's file pattern: '/items/[id]'. */
+export type RoutePattern = keyof AppRoutes & string
+
+type HasRoutes = [RoutePattern] extends [never] ? false : true
+
+// '/items/[id]' -> `/items/${string}`
+type PathOf<Pattern extends string> = Pattern extends `${infer Head}[${string}]${infer Tail}`
+  ? `${Head}${string}${PathOf<Tail>}`
+  : Pattern
+
+type RouteParams<Pattern extends RoutePattern> = AppRoutes[Pattern] & Params
+
+/** What an href's params take: a number turns into its text. */
+type HrefParams = Record<string, string | number | (string | number)[]>
+
+type ParamsTakingNumbers<RouteParams> = {
+  [Name in keyof RouteParams]: RouteParams[Name] extends string[]
+    ? (string | number)[]
+    : string | number
+}
+
+type HrefObject<Pattern extends RoutePattern> = {
+  pathname: Pattern
+} & ({} extends AppRoutes[Pattern]
+  ? { params?: HrefParams }
+  : { params: ParamsTakingNumbers<AppRoutes[Pattern]> & HrefParams })
+
+/**
+ * A route: its path (/items/42?tab=reviews), or its file's pattern and params
+ * ({ pathname: '/items/[id]', params: { id: '42', tab: 'reviews' } }). Checked against the app's routes.
+ */
+export type Href = HasRoutes extends true
+  ? | PathOf<RoutePattern>
+    | `${PathOf<RoutePattern>}?${string}`
+    | { [Pattern in RoutePattern]: HrefObject<Pattern> }[RoutePattern]
+  : string | { pathname: string; params?: HrefParams }
+
+/** A URL <Link> opens outside the app. */
+export type ExternalHref =
+  `${'http' | 'https'}://${string}` | `${'mailto' | 'tel' | 'sms'}:${string}`
 
 /**
  * A tab bar or header icon: an SF Symbol's name (iOS only), an image ({ uri }: an imported asset or a url),
@@ -390,7 +436,7 @@ function matchSegments(segments: Segment[], pathParts: string[]): Params | null 
 
   for (const [index, segment] of segments.entries()) {
     if (segment.type === 'catchAll') {
-      params[segment.name] = pathParts.slice(index)
+      params[segment.name] = pathParts.slice(index).map(decodeURIComponentSafely)
 
       return pathParts.length > index ? params : null
     }
@@ -759,6 +805,7 @@ function go(href: string, mode: NavigationMode) {
 // The page on screen: down the stacks' tops and the active tabs.
 function focusedPageEntry(entry: Entry = rootEntry): Entry {
   const navigator = entry.navigator
+
   if (!navigator) return entry
 
   const child =
@@ -799,12 +846,43 @@ function setParams(changes: Record<string, string | string[] | undefined>) {
   entry.href = `${entry.href.split('?')[0]}${query ? `?${query}` : ''}`
 }
 
+// A pattern's dynamic segments take their params; the other params go in the query.
+function hrefString(href: Href): string {
+  if (typeof href === 'string') return href
+
+  const { pathname, params: hrefParams = {} } = href as { pathname: string; params?: HrefParams }
+  const params: Params = Object.fromEntries(
+    Object.entries(hrefParams).map(([name, value]) => [
+      name,
+      Array.isArray(value) ? value.map(String) : String(value),
+    ]),
+  )
+  const pathParamNames = new Set<string>()
+  const path = pathname
+    .split('/')
+    .map((part) => {
+      const name = part.match(/^\[(?:\.\.\.)?(\w+)\]$/)?.[1]
+      if (!name) return part
+
+      const value = params[name] ?? ''
+
+      if (isDevelopment && value === '') console.warn(`${pathname}: params.${name} is missing.`)
+      pathParamNames.add(name)
+
+      return (Array.isArray(value) ? value : [value]).map(encodeURIComponent).join('/')
+    })
+    .join('/')
+  const query = queryOf(params, pathParamNames)
+
+  return query ? `${path}?${query}` : path
+}
+
 export const router = {
   setParams,
-  push: (href: string) => go(href, 'push'),
-  replace: (href: string) => go(href, 'replace'),
+  push: (href: Href) => go(hrefString(href), 'push'),
+  replace: (href: Href) => go(hrefString(href), 'replace'),
   // Goes back to the route if it's already in a stack, otherwise pushes it.
-  navigate: (href: string) => go(href, 'navigate'),
+  navigate: (href: Href) => go(hrefString(href), 'navigate'),
   back: () => Boolean(rootEntry.navigator?.back()),
   canGoBack: () => Boolean(rootEntry.navigator?.canGoBack()),
   dismissAll: () => rootEntry.navigator?.dismissAll(),
@@ -823,11 +901,15 @@ function injectPageEntry(hookName: string): Entry {
 
 // The page's path params and query. Type the ones you expect: useParams<{ id: string }>(). Reactive:
 // router.setParams and a tab opened again with other params (router.navigate('/search?q=shoes')) update it.
-export function useParams<RouteParams extends Params = Params>(): RouteParams {
-  return paramsOf<RouteParams>(injectPageEntry('useParams'))
+export function useParams<Route extends Params | RoutePattern = Params>(): ParamsOf<Route> &
+  object {
+  return paramsOf<ParamsOf<Route> & object>(injectPageEntry('useParams'))
 }
 
-function paramsOf<RouteParams extends Params>(entry: Entry): RouteParams {
+/** useParams<'/items/[id]'>() or useParams<{ id: string }>(). */
+type ParamsOf<Route> = Route extends RoutePattern ? RouteParams<Route> : Route
+
+function paramsOf<RouteParams extends object>(entry: Entry): RouteParams {
   // Reads through to the entry's current params, which navigation may replace.
   return new Proxy({} as RouteParams, {
     get: (_target, key) => Reflect.get(entry.params, key),
@@ -860,6 +942,7 @@ export function usePathname(): ComputedRef<string> {
 export function useSegments(): ComputedRef<string[]> {
   return computed(() => {
     const { node } = focusedPageEntry()
+
     if (node.type !== 'page') return []
 
     const parts = node.path.split('/')
@@ -1934,7 +2017,7 @@ const DrawerNavigatorComponent = defineComponent({
 // nothing to put in its place.
 export const Redirect = defineComponent({
   name: 'Redirect',
-  props: { href: { type: String, required: true } },
+  props: { href: { type: [String, Object] as PropType<Href>, required: true } },
 
   setup(props) {
     const isFocused = useIsFocused()
@@ -1969,12 +2052,26 @@ export const Drawer = Object.assign(DrawerNavigatorComponent, {
 
 // Navigates by default (back to the route if it's in a stack); `push` always adds
 // a screen, `replace` swaps the current one (or goes back to the route if it's below it).
+// A URL with a scheme (https:, mailto:, tel:) opens in the app that handles it.
+function isExternal(href: Href | ExternalHref): href is ExternalHref {
+  return typeof href === 'string' && /^[a-z][a-z0-9+.-]*:/i.test(href)
+}
+
 export const Link = defineComponent({
   name: 'Link',
-  props: { href: { type: String, required: true }, push: Boolean, replace: Boolean },
+  props: {
+    href: { type: [String, Object] as PropType<Href | ExternalHref>, required: true },
+    push: Boolean,
+    replace: Boolean,
+  },
 
   setup(props, { attrs, slots }) {
     function navigate() {
+      // No app for it (a tel: link on an iPad): nothing opens, as on the web.
+      if (isExternal(props.href)) {
+        return Linking.openURL(props.href).catch((error: Error) => console.warn(error.message))
+      }
+
       if (props.replace) router.replace(props.href)
       else if (props.push) router.push(props.href)
       else router.navigate(props.href)
@@ -2033,7 +2130,7 @@ export function createRouterApp(routeFiles: RouteFiles) {
     mount: () => {
       const instance = mount()
 
-      setURLNavigation((url) => router.navigate(hrefFromURL(url)))
+      setURLNavigation((url) => go(hrefFromURL(url), 'navigate'))
       if (globalThis.__NATIVUE_HOT__) saveNavigation()
 
       return instance

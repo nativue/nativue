@@ -430,11 +430,11 @@ import { Link } from '@nativue/core/router'
 </template>
 ```
 
-| Prop      | Description                                                          |
-| --------- | -------------------------------------------------------------------- |
-| `href`    | where to go                                                          |
-| `push`    | always opens a new screen                                            |
-| `replace` | swaps the current screen, or goes back to the route if it's below it |
+| Prop      | Description                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| `href`    | where to go: a route, or a URL with a scheme (`https:`, `mailto:`, `tel:`), which opens outside the app |
+| `push`    | always opens a new screen                                                                               |
+| `replace` | swaps the current screen, or goes back to the route if it's below it                                    |
 
 Without `push` or `replace`, a `Link` navigates: it goes back to the route if it's already in the
 stack, or opens it otherwise.
@@ -457,6 +457,32 @@ Opening a route in another tab switches to that tab.
 
 `setParams` changes the query of the screen in focus, which may not be the one calling it after an
 `await`. A path param (`[id]`) stays: navigate to the other path instead.
+
+### An href as an object
+
+Every href (`router.push`, `navigate`, `replace`, `<Link>`, `<Redirect>`) is a path, or an object with
+the route's file pattern and its params, which fill the pattern's segments; the others go in the query.
+Values are encoded, numbers turn into text and arrays repeat their key:
+
+```ts
+router.push({ pathname: '/items/[id]', params: { id: item.id, tab: 'reviews' } }) // /items/42?tab=reviews
+```
+
+### Typed routes
+
+`nativue dev` and `nativue build` write `src/routes.d.ts` from the files in `src/app`: commit it.
+TypeScript then checks every href against your routes, and an object's params against its pattern:
+
+```ts
+router.push('/items/42') // ok
+router.push('/itmes/42') // error: no such route
+router.push({ pathname: '/items/[id]' }) // error: params.id is missing
+
+const { id } = useParams<'/items/[id]'>() // id: string
+```
+
+Build an href in a variable with the `Href` type: `const href: Href = ...`. Without `src/routes.d.ts`,
+hrefs are plain strings.
 
 ## Modals and sheets
 

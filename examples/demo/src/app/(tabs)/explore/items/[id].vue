@@ -62,7 +62,7 @@ function deleteItem() {
       </Section>
 
       <Section v-if="nextItem">
-        <Link :href="`/explore/items/${nextItem.id}`" push>
+        <Link :href="{ pathname: '/explore/items/[id]', params: { id: nextItem.id } }" push>
           <Text :style="styles.link">Next: {{ nextItem.text }} ›</Text>
         </Link>
       </Section>

@@ -88,6 +88,9 @@ Import navigation from `@nativue/core/router`:
 
 - `<Link href="/items/42">` (a Pressable); `router.push(path)`, `router.navigate(path)`,
   `router.replace(path)`, `router.back()`.
+  An href can also be `{ pathname: '/items/[id]', params: { id } }`; a `<Link>` to `https://...` opens
+  outside the app. Hrefs are typed from `src/routes.d.ts`, which dev and build write: commit it, and
+  type hrefs kept in variables as `Href`. `useParams<'/items/[id]'>()` is typed from the route.
 - `useParams<{ id: string }>()` reads params and the query string.
   `router.setParams({ q })` changes the focused screen's query in place; `usePathname()` is a ref;
   `useSegments()` gives the focused route's file segments, not the calling page's.
