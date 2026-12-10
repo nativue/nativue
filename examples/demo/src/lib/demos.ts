@@ -2,6 +2,7 @@
 import type { Component } from 'vue'
 import type { Href } from '@nativue/core/router'
 import {
+  ClapperboardIcon,
   BellIcon,
   BlendIcon,
   BlocksIcon,
@@ -259,6 +260,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'SF Symbols on iOS, Material Symbols on Android: @nativue/symbols',
         icon: ShapesIcon,
         tint: colors.green,
+      },
+      {
+        href: '/explore/video',
+        title: 'Video',
+        subtitle: 'Playback with the system controls and fullscreen: @nativue/video',
+        icon: ClapperboardIcon,
+        tint: colors.red,
       },
       {
         href: '/explore/webview',

@@ -32,6 +32,7 @@
     "@nativue/svg": "*",
     "@nativue/symbols": "*",
     "@nativue/tailwind": "*",
+    "@nativue/video": "*",
     "@nativue/webview": "*"
   }
 }

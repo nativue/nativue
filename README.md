@@ -101,6 +101,7 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`@nativue/secure-store`](packages/secure-store)   | secrets in the Keychain and the Keystore        |
 | [`@nativue/share`](packages/share)                 | the system's share sheet                        |
 | [`@nativue/sqlite`](packages/sqlite)               | SQLite databases                                |
+| [`@nativue/video`](packages/video)                 | video playback                                  |
 | [`@nativue/webview`](packages/webview)             | web pages inside the app                        |
 
 ## Not affiliated
