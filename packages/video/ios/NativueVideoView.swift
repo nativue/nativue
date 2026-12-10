@@ -30,7 +30,12 @@ final class NativueVideoView: UIView, PluginView, AVPlayerViewControllerDelegate
         case "playerId": playerViewController.player = (value as? Int).flatMap(playerWithId)?.player
         case "nativeControls": playerViewController.showsPlaybackControls = value as? Bool ?? true
         case "contentFit": playerViewController.videoGravity = Self.videoGravity(value as? String)
-        case "allowsPictureInPicture": playerViewController.allowsPictureInPicturePlayback = value as? Bool ?? false
+        case "allowsPictureInPicture":
+            let allows = value as? Bool ?? false
+
+            playerViewController.allowsPictureInPicturePlayback = allows
+            // Also on its own when the user leaves the app while it plays, as on Android.
+            playerViewController.canStartPictureInPictureAutomaticallyFromInline = allows
         default: break
         }
     }

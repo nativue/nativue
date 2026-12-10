@@ -280,7 +280,10 @@ export const VideoView = defineComponent({
     nativeControls: { type: Boolean, default: true },
     /** 'contain' shows it whole, 'cover' fills the view, cropping it, 'fill' stretches it. */
     contentFit: { type: String as PropType<'contain' | 'cover' | 'fill'>, default: 'contain' },
-    /** iOS: a button to keep it playing in a corner over other apps; needs pictureInPicture in the plugin. */
+    /**
+     * Keeps it playing in a corner over other apps: iOS's controls have a button for it; on Android it
+     * goes there when the user leaves the app while it plays. Needs pictureInPicture in the plugin.
+     */
     allowsPictureInPicture: Boolean,
   },
   emits: {

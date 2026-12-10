@@ -28,8 +28,8 @@ public final class VideoPlugin: NativuePlugin {
         registry.addFunction("video.releaseAll") { [unowned self] _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    playersById.values.forEach { $0.release() }
-                    playersById.removeAll()
+                    self.playersById.values.forEach { $0.release() }
+                    self.playersById.removeAll()
                 }
             }
 

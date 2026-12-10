@@ -73,17 +73,17 @@ It plays with the ring/silent switch on silent, as a video player's sound should
 
 ## `<VideoView>`
 
-| Prop                     |                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| `player`                 | the player it shows                                                                   |
-| `nativeControls`         | the system's controls: play, the timeline, fullscreen (on by default)                 |
-| `contentFit`             | `'contain'` (whole, the default), `'cover'` (fills, cropped), `'fill'` (stretched)    |
-| `allowsPictureInPicture` | iOS: keeps playing in a corner over other apps; needs the plugin's `pictureInPicture` |
+| Prop                     |                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `player`                 | the player it shows                                                                |
+| `nativeControls`         | the system's controls: play, the timeline, fullscreen (on by default)              |
+| `contentFit`             | `'contain'` (whole, the default), `'cover'` (fills, cropped), `'fill'` (stretched) |
+| `allowsPictureInPicture` | keeps playing in a corner over other apps; needs the plugin's `pictureInPicture`   |
 
 `@fullscreen-enter` and `@fullscreen-exit` fire when its fullscreen opens and closes. On Android, the
 controls' fullscreen button covers the screen, the system bars hidden; back leaves it.
 
-## Picture in picture and background sound (iOS)
+## Picture in picture
 
 ```ts
 // nativue.config.ts
@@ -94,4 +94,14 @@ export default defineConfig({
 })
 ```
 
-It adds iOS's audio background mode, which picture in picture needs.
+Then `<VideoView allows-picture-in-picture>`:
+
+- iOS: the controls get a picture in picture button, and the video goes on in a corner when the user
+  leaves the app. The plugin adds the audio background mode, which this needs; the sound also plays in
+  the background.
+- Android 8+: the video goes on in a corner when the user leaves the app (home, recents) while it
+  plays. Android shrinks the whole app into that window, so the video covers it until the window goes;
+  closing the window stops it. Before Android 12, opening another app from this one (a link, the share
+  sheet) does it too. The plugin lets the app's activity do picture in picture.
+
+With several such videos playing, the one that started last goes to the window.
