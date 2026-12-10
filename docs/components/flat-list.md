@@ -58,3 +58,17 @@ add pull to refresh, `content-inset-adjustment-behavior` keeps it clear of the b
 | `#empty`  |                   | instead of the rows, when `data` is empty |
 
 For rows that slide to reveal actions, put a [`Swipeable`](swipeable.md) in `#item`.
+
+## Scrolling from code
+
+Its template ref (`FlatListMethods`) has a ScrollView's `scrollTo` and `scrollToEnd`, and
+`scrollToIndex({ index, animated? })`, which brings that row to the top (to the left, horizontal):
+
+```ts
+const list = useTemplateRef<FlatListMethods>('list')
+
+list.value?.scrollToIndex({ index: 499 })
+list.value?.scrollToEnd() // after a new message in a chat
+```
+
+A row not measured yet (without `itemHeight`) is placed by the average height of those measured.

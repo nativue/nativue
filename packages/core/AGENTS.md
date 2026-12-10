@@ -45,6 +45,8 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   where the layout shouldn't jump, like a list's rows.
 - Long lists: `<FlatList :data="items" :key-extractor="(item) => item.id">` with a
   `<template #item="{ item }">` slot, not `v-for` in a `ScrollView`.
+  A ref (`ScrollViewMethods`) scrolls from code: `scrollTo({ y: 0 })`, `scrollToEnd()`; a `FlatList`'s
+  (`FlatListMethods`) also `scrollToIndex({ index })`.
 
 ## Styling
 

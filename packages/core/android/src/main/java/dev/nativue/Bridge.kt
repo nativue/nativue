@@ -518,6 +518,22 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             enqueue { (nodesById[id]?.view as? TabBarView)?.reselect() }
         }
+        put("scrollTo") { arguments ->
+            val id = int(arguments[0])
+            val x = (arguments[1] as? Number)?.toFloat()
+            val y = (arguments[2] as? Number)?.toFloat()
+            val animated = arguments[3] as? Boolean ?: true
+
+            enqueue { (nodesById[id]?.view as? ScrollContainerView)?.scrollTo(x?.times(density), y?.times(density), animated) }
+        }
+
+        put("scrollToEnd") { arguments ->
+            val id = int(arguments[0])
+            val animated = arguments[1] as? Boolean ?: true
+
+            enqueue { (nodesById[id]?.view as? ScrollContainerView)?.scrollToEnd(animated) }
+        }
+
         put("setInputFocused") { arguments ->
             val id = int(arguments[0])
             val focused = arguments[1] == true

@@ -538,6 +538,24 @@ final class Bridge {
             enqueue { [unowned self] in (nodesById[id]?.view as? TabBarView)?.reselect() }
         }
 
+        define("scrollTo") { [unowned self] arguments in
+            let id = int(arguments[0])
+            let (x, y) = ((arguments[1] as? NSNumber)?.doubleValue, (arguments[2] as? NSNumber)?.doubleValue)
+            let animated = arguments[3] as? Bool ?? true
+
+            enqueue { [unowned self] in
+                afterLayout { (nodesById[id]?.view as? VueScrollView)?.scroll(toX: x, y: y, animated: animated) }
+            }
+        }
+
+        define("scrollToEnd") { [unowned self] arguments in
+            let (id, animated) = (int(arguments[0]), arguments[1] as? Bool ?? true)
+
+            enqueue { [unowned self] in
+                afterLayout { (nodesById[id]?.view as? VueScrollView)?.scrollToEnd(animated: animated) }
+            }
+        }
+
         define("setInputFocused") { [unowned self] arguments in
             let (id, focused) = (int(arguments[0]), arguments[1] as? Bool ?? false)
 
@@ -701,6 +719,14 @@ final class Bridge {
 
     private func modalController(_ id: Int) -> ModalController? {
         contentRootsByNodeId[id] as? ModalController
+    }
+
+    /// After this batch's layout: content the same batch added counts (a chat's new message, then its end).
+    private func afterLayout(_ action: @escaping () -> Void) {
+        DispatchQueue.main.async { [unowned self] in
+            rootView.layoutIfNeeded()
+            action()
+        }
     }
 
     private func screenController(_ id: Int) -> ScreenController? {

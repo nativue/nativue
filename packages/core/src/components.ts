@@ -1,5 +1,6 @@
 // Components built in JS on top of native primitives.
 import {
+  shallowRef,
   computed,
   defineComponent,
   h,
@@ -13,7 +14,7 @@ import {
   type VNode,
 } from '@vue/runtime-core'
 import { rowAt, rowOffsets } from './list-window'
-import type { LayoutEvent, ScrollEvent, Style } from './types'
+import type { FlatListMethods, LayoutEvent, ScrollEvent, ScrollViewMethods, Style } from './types'
 
 type Listener = ((payload: unknown) => void) | undefined
 
@@ -123,7 +124,7 @@ const defaultKey = (_item: unknown, index: number) => index
 
 /** FlatList as the renderer registers it; apps get the generic type below. */
 export const FlatListComponent = defineComponent(
-  <Item>(props: FlatListProps<Item>, { slots }: SetupContext<{}, FlatListSlots<Item>>) => {
+  <Item>(props: FlatListProps<Item>, { slots, expose }: SetupContext<{}, FlatListSlots<Item>>) => {
     const keyOf = (item: Item, index: number) => (props.keyExtractor ?? defaultKey)(item, index)
     const scrollPosition = ref(0)
     const viewportLength = ref(0)
@@ -160,10 +161,9 @@ export const FlatListComponent = defineComponent(
     function handleScroll(event: ScrollEvent) {
       const offset = props.horizontal ? event.x : event.y
       const length = lengthOf(event)
-      const maxScrollPosition = Math.max(0, offsets.value[props.data.length] - length)
 
-      scrollPosition.value = Math.min(Math.max(offset - headerLength.value, 0), maxScrollPosition)
       viewportLength.value = length
+      scrollPosition.value = Math.min(Math.max(offset - headerLength.value, 0), maxScrollPosition())
     }
 
     function renderRow(item: Item, offset: number): VNode {
@@ -202,13 +202,78 @@ export const FlatListComponent = defineComponent(
       return { paddingTop: before, paddingBottom: after, overflow: 'scroll' }
     }
 
+    const scrollView = shallowRef<ScrollViewMethods | null>(null)
+    const maxScrollPosition = () =>
+      Math.max(0, offsets.value[props.data.length] - viewportLength.value)
+
+    const clampedPosition = (position: number) =>
+      Math.min(Math.max(position, 0), maxScrollPosition())
+
+    // Without animating, the window moves there first, so the rows render with the scroll, not once its
+    // events reach JS. Animated from far away (past a few screens), it jumps to a screen short of it and
+    // animates the rest: the rows between aren't rendered.
+    function approach(offset: number, animated: boolean, arrive: (animated: boolean) => void) {
+      const position = offset - headerLength.value
+      const distance = position - scrollPosition.value
+      const viewport = viewportLength.value
+
+      if (!animated) {
+        scrollPosition.value = clampedPosition(position)
+      } else if (Math.abs(distance) > viewport * 3) {
+        scrollPosition.value = clampedPosition(position - Math.sign(distance) * viewport)
+        scrollView.value?.scrollTo({
+          [props.horizontal ? 'x' : 'y']: headerLength.value + scrollPosition.value,
+          animated: false,
+        })
+      }
+
+      arrive(animated)
+    }
+
+    function scrollToOffset(offset: number, animated = true) {
+      approach(offset, animated, (animates) =>
+        scrollView.value?.scrollTo({ [props.horizontal ? 'x' : 'y']: offset, animated: animates }),
+      )
+    }
+
+    const methods: FlatListMethods = {
+      scrollTo(options) {
+        const offset = props.horizontal ? options.x : options.y
+
+        if (offset === undefined) scrollView.value?.scrollTo(options)
+        else scrollToOffset(offset, options.animated)
+      },
+
+      // Past the last row, to the footer.
+      scrollToEnd({ animated = true } = {}) {
+        approach(headerLength.value + maxScrollPosition(), animated, (animates) =>
+          scrollView.value?.scrollToEnd({ animated: animates }),
+        )
+      },
+
+      // Where the row is, estimated for rows not measured yet, past the header. One past the ends stops
+      // at the first or the last row.
+      scrollToIndex({ index, animated }) {
+        const row = Math.min(Math.max(index, 0), Math.max(props.data.length - 1, 0))
+
+        scrollToOffset(headerLength.value + (offsets.value[row] ?? 0), animated)
+      },
+    }
+
+    expose(methods)
+
     return () => {
       const rows = props.data.slice(start.value, end.value).map(renderRow)
 
       // Other attributes (refreshing, @refresh...) fall through to the ScrollView.
       return h(
         'ScrollView',
-        { style: props.style, horizontal: props.horizontal, onScroll: handleScroll },
+        {
+          ref: scrollView,
+          style: props.style,
+          horizontal: props.horizontal,
+          onScroll: handleScroll,
+        },
         [
           renderHeader(),
           h('View', { style: windowStyle() }, rows),
