@@ -1,3 +1,4 @@
+/// <reference types="@nativue/audio/client" />
 /// <reference types="@nativue/svg/client" />
 
 // Asset imports (import logo from './assets/logo.png').

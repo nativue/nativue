@@ -31,6 +31,8 @@ function detachEverywhere(childId) {
 const reportedErrors = []
 // What @nativue/haptics' native side was called with (its functions come from a plugin).
 const hapticsCalls = []
+// What @nativue/audio's players and recorders asked native for, as [function, id, ...arguments].
+const audioCalls = []
 // The texts @nativue/clipboard copied.
 const copiedTexts = []
 // What @nativue/image-picker's native side hands back: two photos, as if the user chose them.
@@ -111,6 +113,39 @@ const inputFocusCalls = []
 globalThis.__native = {
   'plugin:haptics.impact': (style) => hapticsCalls.push(['impact', style]),
   'plugin:haptics.notification': (type) => hapticsCalls.push(['notification', type]),
+  ...Object.fromEntries(
+    [
+      'createPlayer',
+      'replace',
+      'releasePlayer',
+      'play',
+      'pause',
+      'seek',
+      'set',
+      'pauseRecording',
+      'releaseRecorder',
+      'setMode',
+      'releaseAll',
+    ].map((name) => [`plugin:audio.${name}`, (...args) => audioCalls.push([name, ...args])]),
+  ),
+  'pluginAsync:audio.requestRecordingPermission': resolvesWith({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+  }),
+  'pluginAsync:audio.getRecordingPermission': resolvesWith({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+  }),
+  'pluginAsync:audio.record': (callId, recorderId) => {
+    audioCalls.push(['record', recorderId])
+    resolvesWith(null)(callId)
+  },
+  'pluginAsync:audio.stopRecording': (callId, recorderId) => {
+    audioCalls.push(['stopRecording', recorderId])
+    resolvesWith('file:///caches/nativue-audio/recording-1.m4a')(callId)
+  },
   'plugin:haptics.selection': () => hapticsCalls.push(['selection']),
   'pluginAsync:clipboard.copy': (callId, text) => {
     copiedTexts.push(text)
@@ -2198,6 +2233,41 @@ globalThis.__dispatch(pressableContaining('Copy', clipboardId), 'press')
 await settle()
 assert.deepEqual(copiedTexts, ['Hello from nativue'])
 assert.ok(renderedTexts(clipboardId).includes('Copied'))
+
+// @nativue/audio: an imported sound plays as a data: URL; the recorder's state follows native's events,
+// and its file goes to a player.
+const audioId = await open('explore/audio')
+const createdPlayers = audioCalls.filter(([name]) => name === 'createPlayer')
+const [dingPlayerId, dingSource] = createdPlayers[0].slice(1)
+assert.ok(dingSource.uri.startsWith('data:audio/wav;base64,'))
+assert.equal(
+  createdPlayers[1][2].uri,
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+)
+press(buttonTitled('Ding', audioId))
+assert.deepEqual(audioCalls.slice(-2), [
+  ['seek', dingPlayerId, 0],
+  ['play', dingPlayerId],
+])
+press(buttonTitled('Record', audioId))
+await settle()
+const recorderId = audioCalls.find(([name]) => name === 'record')[1]
+globalThis.__nativeEvent('audio.recorderEvent', { recorderId, isRecording: true, currentTime: 1.5 })
+await settle()
+assert.ok(renderedTexts(audioId).includes('Recording · 1.5 s'))
+press(buttonTitled('Stop', audioId))
+await settle()
+const recordingPlayerId = createdPlayers[2][1]
+assert.deepEqual(audioCalls.at(-1), [
+  'replace',
+  recordingPlayerId,
+  { uri: 'file:///caches/nativue-audio/recording-1.m4a', headers: null },
+])
+assert.equal(await open('explore/clipboard'), clipboardId)
+assert.deepEqual(
+  audioCalls.filter(([name]) => name === 'releasePlayer' || name === 'releaseRecorder').length,
+  4,
+) // its screen closed: the players and the recorder go with it
 
 // @nativue/image-picker: pick() and openCamera() pass their options on, and what comes back shows.
 const imagePickerId = await open('explore/image-picker')

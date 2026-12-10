@@ -2,6 +2,7 @@
 import type { Component } from 'vue'
 import type { Href } from '@nativue/core/router'
 import {
+  AudioLinesIcon,
   ClapperboardIcon,
   BellIcon,
   BlendIcon,
@@ -162,6 +163,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Haptic feedback, with native code: @nativue/haptics',
         icon: VibrateIcon,
         tint: colors.red,
+      },
+      {
+        href: '/explore/audio',
+        title: 'Audio',
+        subtitle: 'Sounds, streams and recording: @nativue/audio',
+        icon: AudioLinesIcon,
+        tint: colors.orange,
       },
       {
         href: '/explore/auth-session',

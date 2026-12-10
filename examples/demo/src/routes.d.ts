@@ -17,6 +17,7 @@ declare module '@nativue/core/router' {
     '/drawer/starred/recent': {}
     '/explore': {}
     '/explore/animations': {}
+    '/explore/audio': {}
     '/explore/auth-session': {}
     '/explore/biometrics': {}
     '/explore/clipboard': {}

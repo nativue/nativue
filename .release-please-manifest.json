@@ -1,4 +1,5 @@
 {
+  "packages/audio": "0.0.0",
   "packages/auth-session": "0.1.0",
   "packages/biometrics": "0.1.0",
   "packages/clipboard": "0.2.0",

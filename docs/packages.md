@@ -6,6 +6,7 @@
 | [`@nativue/icons`](../packages/icons/README.md)                 | 2,000+ Lucide icons as components, drawn natively; also tab and header icons  |
 | [`@nativue/symbols`](../packages/symbols/README.md)             | each platform's own icons: SF Symbols on iOS, Material Symbols on Android     |
 | [`@nativue/tailwind`](../packages/tailwind/README.md)           | Tailwind CSS classes, turned into native styles when the app is built         |
+| [`@nativue/audio`](../packages/audio/README.md)                 | sound playback (files, imported sounds, streams) and microphone recording     |
 | [`@nativue/auth-session`](../packages/auth-session/README.md)   | OAuth sign-in (with PKCE) in the system's secure browser                      |
 | [`@nativue/biometrics`](../packages/biometrics/README.md)       | Face ID, Touch ID and fingerprint                                             |
 | [`@nativue/clipboard`](../packages/clipboard/README.md)         | copying text to the clipboard                                                 |
