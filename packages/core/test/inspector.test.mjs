@@ -52,6 +52,14 @@ const device = await open(`ws://${address}/inspector/device?name=Demo%20(iOS)&pl
 const [target] = await (await fetch(`http://${address}/json/list`)).json()
 assert.equal(target.id, 'demo-ios')
 assert.equal(target.title, 'Demo (iOS)')
+// The dev server's j opens DevTools on it.
+assert.deepEqual(inspector.devToolsURLs(), [
+  [
+    'Demo (iOS)',
+    `devtools://devtools/bundled/js_app.html?experiments=true&v8only=true&ws=127.0.0.1%3A${port}%2Finspector%2Fdebug%3Fdevice%3Ddemo-ios`,
+    false,
+  ],
+])
 
 // DevTools attaches: the app hears it, and the app's events reach DevTools.
 const attached = nextMessage(device)
