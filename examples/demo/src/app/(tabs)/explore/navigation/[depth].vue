@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, StyleSheet } from 'vue'
-import { Stack, useLocalSearchParams, useRouter, type ScreenOptions } from '@nativue/core/router'
+import { Stack, useParams, useRouter, type ScreenOptions } from '@nativue/core/router'
 import Page from '@/components/Page.vue'
 import CustomHeader from '@/components/CustomHeader.vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
@@ -8,7 +8,7 @@ import Section from '@/components/Section.vue'
 import { colors } from '@/lib/theme'
 
 const router = useRouter()
-const params = useLocalSearchParams<{
+const params = useParams<{
   depth: string
   header?: string
   animation?: ScreenOptions['animation']

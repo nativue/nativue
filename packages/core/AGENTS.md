@@ -88,7 +88,9 @@ Import navigation from `@nativue/core/router`:
 
 - `<Link href="/items/42">` (a Pressable); `router.push(path)`, `router.navigate(path)`,
   `router.replace(path)`, `router.back()`.
-- `useLocalSearchParams<{ id: string }>()` reads params and the query string.
+- `useParams<{ id: string }>()` reads params and the query string.
+  `router.setParams({ q })` changes the focused screen's query in place; `usePathname()` is a ref;
+  `useSegments()` gives the focused route's file segments, not the calling page's.
 - `<Stack.Screen :options="{ title: 'Item' }" />` inside a screen sets its header; in a layout,
   `<Stack.Screen name="modal" :options="{ presentation: 'modal' }" />` sets a route's options.
   `gestureEnabled: false` turns off iOS's swipe back from a screen (mid-checkout, say).

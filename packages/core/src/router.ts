@@ -1,6 +1,6 @@
 // File-based routing: every .vue file in src/app is a route.
 //   app/index.vue           -> /
-//   app/items/[id].vue      -> /items/:id     (useLocalSearchParams().id)
+//   app/items/[id].vue      -> /items/:id     (useParams().id)
 //   app/[...rest].vue       -> catch-all      (params.rest is an array)
 //   app/(group)/x.vue       -> /x             (groups organize files without changing the url)
 //   app/_layout.vue         -> root layout: <Stack /> (the default when missing)
@@ -144,6 +144,8 @@ interface LayoutNode {
 interface PageNode {
   type: 'page'
   name: string
+  /** Its file under src/app, without .vue: '(tabs)/explore/[id]'. */
+  path: string
   segments: Segment[]
   component: Component
   layouts: LayoutNode[]
@@ -174,6 +176,8 @@ interface Entry {
   navigator: Navigator | null
   pendingRoutes: PendingRoute[]
   removalGuards?: RemovalGuard[]
+  /** The href it opened at, which router.setParams doesn't change: navigating there finds it. */
+  openedHref: string
   searchText?: string
   // The last headerSearchBar: options that drop it still clear the search they left.
   searchBar?: HeaderSearchBarOptions
@@ -339,6 +343,7 @@ function registerPage(path: string, component: Component): PageNode {
   return {
     type: 'page',
     name: relativeName(path, layouts.at(-1)!.directory),
+    path,
     segments,
     component,
     layouts,
@@ -415,7 +420,12 @@ function parseQuery(query = ''): Params {
   for (const pair of query.split('&').filter(Boolean)) {
     const separatorIndex = pair.includes('=') ? pair.indexOf('=') : pair.length // ?token=abc== keeps its ==
     const key = pair.slice(0, separatorIndex)
-    params[decodeURIComponentSafely(key)] = decodeURIComponentSafely(pair.slice(separatorIndex + 1))
+    const name = decodeURIComponentSafely(key)
+    const value = decodeURIComponentSafely(pair.slice(separatorIndex + 1))
+    const existing = params[name]
+
+    // A key repeated is an array: ?tag=a&tag=b.
+    params[name] = existing === undefined ? value : [...[existing].flat(), value]
   }
 
   return params
@@ -443,6 +453,15 @@ function resolveHref(href: string): Route {
 
 function hrefOf(page: PageNode): string {
   return `/${page.segments.map((segment) => segment.name).join('/')}`
+}
+
+// Params outside the path, as a query; an array as the same key repeated.
+function queryOf(params: Params, pathParamNames: Set<string>): string {
+  return Object.entries(params)
+    .filter(([key]) => !pathParamNames.has(key))
+    .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map((item) => [key, item]))
+    .map(([key, item]) => `${encodeURIComponent(key)}=${encodeURIComponent(item)}`)
+    .join('&')
 }
 
 // Routes a layout navigates between: its own pages and the layouts nested right below it.
@@ -481,11 +500,16 @@ function createEntry(node: RouteNode, pendingChain: RouteNode[], target: Target)
     key: nextEntryKey++,
     node,
     href: target.href,
+    openedHref: target.href,
     params: target.params,
     pageOptions: {},
     navigator: null,
     pendingRoutes: [{ chain: pendingChain, target, mode: 'push' }],
   })
+}
+
+function isOpenedAt(entry: Entry, href: string): boolean {
+  return entry.href === href || entry.openedHref === href
 }
 
 function openBelow(entry: Entry, chain: RouteNode[], target: Target, mode: NavigationMode) {
@@ -560,12 +584,15 @@ function createStackNavigator(layoutEntry: Entry): StackNavigator {
     leave(leavingEntries, () => {
       removeEntries(leavingEntries)
       if (rest.length > 0 && entries.includes(entry)) openBelow(entry, rest, target, mode)
+      // Found at the href it opened at, after router.setParams: it takes the params asked for again.
+      else if (entry.href !== target.href)
+        Object.assign(entry, { href: target.href, params: target.params })
     })
   }
 
   function findOpenEntry(node: RouteNode, rest: RouteNode[], target: Target): Entry | undefined {
     return entries.findLast(
-      (entry) => entry.node === node && (rest.length > 0 || entry.href === target.href),
+      (entry) => entry.node === node && (rest.length > 0 || isOpenedAt(entry, target.href)),
     )
   }
 
@@ -659,7 +686,12 @@ function createTabsNavigator(layoutEntry: Entry): TabsNavigator {
       state.activeIndex = index
 
       if (rest.length > 0) openBelow(tabs[index], rest, target, mode)
-      else Object.assign(tabs[index], { href: target.href, params: target.params })
+      else
+        Object.assign(tabs[index], {
+          href: target.href,
+          openedHref: target.href,
+          params: target.params,
+        })
     },
 
     back() {
@@ -724,7 +756,51 @@ function go(href: string, mode: NavigationMode) {
   })
 }
 
+// The page on screen: down the stacks' tops and the active tabs.
+function focusedPageEntry(entry: Entry = rootEntry): Entry {
+  const navigator = entry.navigator
+  if (!navigator) return entry
+
+  const child =
+    'tabs' in navigator
+      ? (navigator as TabsNavigator).tabs[(navigator as TabsNavigator).state.activeIndex]
+      : (navigator as StackNavigator).entries.at(-1)
+
+  return child ? focusedPageEntry(child) : entry
+}
+
+// Merged into the params of the page in focus (not necessarily the caller's); undefined removes one.
+// Only the query changes: a path param ([id]) takes navigating to another path.
+function setParams(changes: Record<string, string | string[] | undefined>) {
+  const entry = focusedPageEntry()
+
+  if (entry.node.type !== 'page') {
+    if (isDevelopment) console.warn('router.setParams(): no page is in focus yet.')
+    return
+  }
+
+  const pathParamNames = new Set(
+    entry.node.segments
+      .filter((segment) => segment.type !== 'static')
+      .map((segment) => segment.name),
+  )
+  const params: Params = { ...entry.params }
+
+  for (const [key, value] of Object.entries(changes)) {
+    if (pathParamNames.has(key)) continue
+
+    if (value === undefined || (Array.isArray(value) && value.length === 0)) delete params[key]
+    else params[key] = value
+  }
+
+  const query = queryOf(params, pathParamNames)
+
+  entry.params = params
+  entry.href = `${entry.href.split('?')[0]}${query ? `?${query}` : ''}`
+}
+
 export const router = {
+  setParams,
   push: (href: string) => go(href, 'push'),
   replace: (href: string) => go(href, 'replace'),
   // Goes back to the route if it's already in a stack, otherwise pushes it.
@@ -745,11 +821,13 @@ function injectPageEntry(hookName: string): Entry {
   return entry
 }
 
-// Type the params you expect: useLocalSearchParams<{ id: string }>(). Reactive: a tab opened again
-// with other params (router.navigate('/search?q=shoes')) updates it.
-export function useLocalSearchParams<RouteParams extends Params = Params>(): RouteParams {
-  const entry = injectPageEntry('useLocalSearchParams')
+// The page's path params and query. Type the ones you expect: useParams<{ id: string }>(). Reactive:
+// router.setParams and a tab opened again with other params (router.navigate('/search?q=shoes')) update it.
+export function useParams<RouteParams extends Params = Params>(): RouteParams {
+  return paramsOf<RouteParams>(injectPageEntry('useParams'))
+}
 
+function paramsOf<RouteParams extends Params>(entry: Entry): RouteParams {
   // Reads through to the entry's current params, which navigation may replace.
   return new Proxy({} as RouteParams, {
     get: (_target, key) => Reflect.get(entry.params, key),
@@ -759,9 +837,35 @@ export function useLocalSearchParams<RouteParams extends Params = Params>(): Rou
   })
 }
 
-// Limitation: The path when the page opened; make it a ref if pages need to follow in-place navigation.
-export function usePathname(): string {
-  return injectPageEntry('usePathname').href.split('?')[0]
+let hasWarnedAboutLocalSearchParams = false
+
+/** @deprecated Renamed useParams. */
+export function useLocalSearchParams<RouteParams extends Params = Params>(): RouteParams {
+  if (isDevelopment && !hasWarnedAboutLocalSearchParams) {
+    hasWarnedAboutLocalSearchParams = true
+    console.warn('useLocalSearchParams() is now useParams(), and will be removed.')
+  }
+
+  return paramsOf<RouteParams>(injectPageEntry('useLocalSearchParams'))
+}
+
+// The page's path, which follows a tab opened again at another path.
+export function usePathname(): ComputedRef<string> {
+  const entry = injectPageEntry('usePathname')
+
+  return computed(() => entry.href.split('?')[0])
+}
+
+// The focused route's file segments, groups included: ['(tabs)', 'explore', '[id]']. In a layout too.
+export function useSegments(): ComputedRef<string[]> {
+  return computed(() => {
+    const { node } = focusedPageEntry()
+    if (node.type !== 'page') return []
+
+    const parts = node.path.split('/')
+
+    return parts.at(-1) === 'index' ? parts.slice(0, -1) : parts
+  })
 }
 
 export { useIsFocused }
@@ -1232,7 +1336,7 @@ const StackNavigatorComponent = defineComponent({
       const isAlreadyOpen = allowedEntries.some(
         (entry) =>
           entry.node === route.chain[0] &&
-          (route.chain.length > 1 || entry.href === route.target.href),
+          (route.chain.length > 1 || isOpenedAt(entry, route.target.href)),
       )
 
       if (!isAlreadyOpen) {
