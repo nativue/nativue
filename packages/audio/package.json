@@ -1,0 +1,62 @@
+{
+  "name": "@nativue/audio",
+  "version": "0.1.0",
+  "description": "Sound playback and microphone recording in nativue apps",
+  "keywords": [
+    "vue",
+    "native",
+    "audio",
+    "sound",
+    "player",
+    "recorder",
+    "nativue"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nativue/nativue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nativue/nativue.git",
+    "directory": "packages/audio"
+  },
+  "bugs": "https://github.com/nativue/nativue/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": {
+      "types": "./plugin.d.mts",
+      "default": "./plugin.mjs"
+    },
+    "./client": {
+      "types": "./client.d.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "vue-tsc"
+  },
+  "peerDependencies": {
+    "@nativue/core": ">=0.27.0"
+  },
+  "nativue": {
+    "plugin": "./plugin.mjs",
+    "ios": {
+      "sources": "ios",
+      "plugin": "AudioPlugin"
+    },
+    "android": {
+      "sources": "android",
+      "plugin": "dev.nativue.audio.AudioPlugin"
+    }
+  },
+  "files": [
+    "src",
+    "ios",
+    "plugin.mjs",
+    "plugin.d.mts",
+    "client.d.ts",
+    "android/build.gradle.kts",
+    "android/src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

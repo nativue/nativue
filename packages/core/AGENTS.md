@@ -213,6 +213,8 @@ with `navigate`. `npx nativue reload` reloads the app. With both apps connected,
   `@nativue/crypto` (`Crypto.randomUUID()`, or `{ version: 7 }` for time-ordered database keys; `Crypto.sha256(text)` as hex; both sync),
   `@nativue/network` (`useNetworkState()`: `{ isConnected, isInternetReachable, type, isExpensive }`, live),
   `@nativue/share` (`Share.share({ text, url, files })` opens the system's share sheet),
+  `@nativue/audio` (`const player = useAudioPlayer(url or an imported sound)`, `player.play()`; `useAudioRecorder()`
+  `.record()`, `await .stop()` gives the file; `setAudioMode({ interruptionMode, playsInBackground })`),
   `@nativue/auth-session` (OAuth: `AuthSession.open(url, 'myapp://oauth')` with `createPKCE()`; keep tokens in secure-store),
   `@nativue/biometrics` (`Biometrics.authenticate({ reason })` resolves `{ success }` or `{ success: false, error }`),
   `@nativue/location` (`usePermission(Location.getPermission, Location.requestPermission)`, then

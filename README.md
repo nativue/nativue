@@ -84,6 +84,7 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`@nativue/icons`](packages/icons)                 | icon sets as components                         |
 | [`@nativue/symbols`](packages/symbols)             | SF Symbols on iOS, Material Symbols on Android  |
 | [`@nativue/tailwind`](packages/tailwind)           | Tailwind CSS classes, turned into native styles |
+| [`@nativue/audio`](packages/audio)                 | sound playback and recording                    |
 | [`@nativue/auth-session`](packages/auth-session)   | OAuth sign-in in the secure browser             |
 | [`@nativue/biometrics`](packages/biometrics)       | Face ID, Touch ID and fingerprint               |
 | [`@nativue/clipboard`](packages/clipboard)         | copying text to the clipboard                   |
