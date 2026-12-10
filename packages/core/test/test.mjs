@@ -857,6 +857,16 @@ assert.ok(listTexts().includes('Swipe a row either way · pull to refresh')) // 
 assert.ok(listTexts().includes('End of the list')) // #footer slot
 assert.equal(listWindow().children.length, 11) // the first row, and the offscreen ones after it
 
+// headerSearchBar: typing filters the list, closing the search clears it.
+assert.equal(viewsById[listId].props.headerSearchBar.placeholder, 'Search items')
+globalThis.__dispatch(listId, 'searchchange', { text: 'Item 99' })
+await settle()
+assert.ok(listTexts().includes('Item 99') && listTexts().includes('Item 990'))
+assert.ok(!listTexts().includes('Item 1'))
+globalThis.__dispatch(listId, 'searchcancel')
+await settle()
+assert.ok(listTexts().includes('Item 1'))
+
 scrollList(100 * ROW_HEIGHT)
 await settle()
 assert.equal(listWindow().children.length, 30)

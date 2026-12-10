@@ -187,6 +187,41 @@ final class ScreenController: UIViewController, ContentRoot {
         }
     }
 
+    /// `options` is { placeholder, hideWhenScrolling }, or nil for none.
+    func setSearchBar(_ options: [String: Any]?) {
+        guard let options else {
+            closeSearch()
+            return
+        }
+
+        let searchController = navigationItem.searchController ?? makeSearchController()
+
+        searchController.searchBar.placeholder = options["placeholder"] as? String
+        navigationItem.hidesSearchBarWhenScrolling = options["hideWhenScrolling"] as? Bool ?? true
+        navigationItem.searchController = searchController
+    }
+
+    private func closeSearch() {
+        guard let searchController = navigationItem.searchController else { return }
+
+        let wasSearching = searchController.isActive || !(searchController.searchBar.text ?? "").isEmpty
+
+        searchController.isActive = false
+        navigationItem.searchController = nil
+        if wasSearching { onEvent?("searchcancel", nil) }
+    }
+
+    private func makeSearchController() -> UISearchController {
+        let searchController = UISearchController(searchResultsController: nil)
+
+        searchController.obscuresBackgroundDuringPresentation = false
+        searchController.searchBar.delegate = self
+        // A screen pushed while searching shows its own header, not this search bar.
+        definesPresentationContext = true
+
+        return searchController
+    }
+
     private func makeBarButtonItem(_ description: [String: Any], side: String, index: Int) -> UIBarButtonItem {
         let title = description["title"] as? String ?? ""
         let barButtonItem = UIBarButtonItem()
@@ -199,5 +234,20 @@ final class ScreenController: UIViewController, ContentRoot {
         }
 
         return barButtonItem
+    }
+}
+
+extension ScreenController: UISearchBarDelegate {
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+        onEvent?("searchchange", ["text": searchText])
+    }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
+        onEvent?("searchsubmit", ["text": searchBar.text ?? ""])
+    }
+
+    func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
+        onEvent?("searchcancel", nil)
     }
 }

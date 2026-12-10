@@ -1096,6 +1096,9 @@ final class Bridge {
         case "headerLeftItems":
             screenController(id)?.setHeaderItems(value, side: "left")
 
+        case "headerSearchBar":
+            screenController(id)?.setSearchBar(value as? [String: Any])
+
         case "style":
             node.applyStyle(value as? [String: Any] ?? [:])
 

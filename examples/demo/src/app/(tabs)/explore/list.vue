@@ -18,9 +18,14 @@ const ROW_HEIGHT = 64
 const router = useRouter()
 const newItemText = ref('')
 const refreshing = ref(false)
+const query = ref('')
 
 const visibleItems = computed(() =>
-  hideDoneItems.value ? items.value.filter((item) => !item.done) : items.value,
+  items.value.filter(
+    (item) =>
+      (!hideDoneItems.value || !item.done) &&
+      item.text.toLowerCase().includes(query.value.trim().toLowerCase()),
+  ),
 )
 
 const screenOptions = computed(() => ({
@@ -32,6 +37,10 @@ const screenOptions = computed(() => ({
       onPress: () => (hideDoneItems.value = !hideDoneItems.value),
     },
   ],
+  headerSearchBar: {
+    placeholder: 'Search items',
+    onChangeText: (text: string) => (query.value = text),
+  },
 }))
 
 const styles = computed(() =>

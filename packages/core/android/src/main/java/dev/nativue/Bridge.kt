@@ -367,6 +367,11 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             return true
         }
 
+        searchingHeader()?.let {
+            it.closeSearch()
+            return true
+        }
+
         val stack = innermostStackThatCanGoBack() ?: return false
         stack.goBack()
 
@@ -375,12 +380,18 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
     private fun updateCanGoBack() {
         val canGoBack =
-            modalHostsByNodeId.values.any { it.isShowing } || openDrawer() != null || innermostStackThatCanGoBack() != null
+            modalHostsByNodeId.values.any { it.isShowing } || openDrawer() != null || searchingHeader() != null ||
+                innermostStackThatCanGoBack() != null
         if (canGoBack == this.canGoBack) return
 
         this.canGoBack = canGoBack
         onCanGoBackChange(canGoBack)
     }
+
+    private fun searchingHeader(): ScreenHeader? = nodesById.values
+        .mapNotNull { it.view as? ScreenView }
+        .firstOrNull { it.header.isSearching && it.isShown && isOnTopOfItsStacks(it) }
+        ?.header
 
     /** An open drawer no screen covers: a sheet over it is what back closes first. */
     private fun openDrawer(): DrawerLayoutView? = nodesById.values
@@ -1024,6 +1035,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             "headerRightItems" -> (view as? ScreenView)?.header?.setItems(value, side = "right")
 
             "headerLeftItems" -> (view as? ScreenView)?.header?.setItems(value, side = "left")
+
+            "headerSearchBar" -> (view as? ScreenView)?.header?.setSearchBar(value as? Map<*, *>)
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
 
