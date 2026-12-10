@@ -27,7 +27,7 @@ import { addDevTools, createDevTools, isDevelopment } from './dev-tools'
 import { reportError } from './errors'
 import { processBackgroundImage } from './gradients'
 import { StatusBar } from './status-bar'
-import type { LayoutAnimationConfig, Style, TextInputMethods } from './types'
+import type { LayoutAnimationConfig, ScrollViewMethods, Style, TextInputMethods } from './types'
 export * from '@vue/runtime-core'
 export { AccessibilityInfo } from './accessibility'
 export type { AccessibilityProps } from './native-components'
@@ -505,6 +505,7 @@ const { createApp: createBaseApp } = createRenderer<Node, Node>({
       textInputsById.set(element.id, element)
       Object.assign(element, textInputMethods(element))
     }
+    if (type === 'ScrollView') Object.assign(element, scrollViewMethods(element.id))
 
     return element
   },
@@ -743,6 +744,14 @@ function textInputMethods(element: Node): TextInputMethods {
         modelValue(element.modelModifiers ?? {}, ''),
       )
     },
+  }
+}
+
+function scrollViewMethods(id: number): ScrollViewMethods {
+  return {
+    scrollTo: ({ x, y, animated = true }) => native.scrollTo(id, x ?? null, y ?? null, animated),
+
+    scrollToEnd: ({ animated = true } = {}) => native.scrollToEnd(id, animated),
   }
 }
 

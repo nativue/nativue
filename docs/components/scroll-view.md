@@ -56,6 +56,31 @@ For screens that don't scroll, where something at the bottom must stay above the
 message bar, a "Continue" button), use [`KeyboardAvoidingView`](keyboard-avoiding-view.md). Don't
 combine both on the same screen: the keyboard's height would count twice.
 
+## Scrolling from code
+
+Through a template ref (`ScrollViewMethods`):
+
+```vue
+<script setup lang="ts">
+import { useTemplateRef, type ScrollViewMethods } from 'vue'
+
+const scroller = useTemplateRef<ScrollViewMethods>('scroller')
+</script>
+
+<template>
+  <ScrollView ref="scroller">...</ScrollView>
+  <Button title="Back to the top" @press="scroller?.scrollTo({ y: 0 })" />
+</template>
+```
+
+| Method                            | Description                                                             |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| `scrollTo({ x?, y?, animated? })` | to an offset in points, kept within the content; an axis left out stays |
+| `scrollToEnd({ animated? })`      | to the bottom, or to the right end of a horizontal one                  |
+
+Both animate unless `animated: false`. With `horizontal` and `paging-enabled`, `scrollTo({ x: page * width })`
+goes to a page (an onboarding's "Next").
+
 ## Scroll-driven animations
 
 `@scroll` can drive animated values natively, for collapsing headers and parallax: see

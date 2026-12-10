@@ -60,6 +60,8 @@ const statusBarCalls = []
 // The tab bars whose selected tab a custom bar tapped again.
 const reselectedTabBarIds = []
 const openedURLs = []
+// What ScrollView's scrollTo and scrollToEnd asked native for.
+const scrollCalls = []
 // The alerts shown, and the button the user presses in the next one (its index; -1 dismisses it).
 const shownAlerts = []
 let nextAlertAnswer = 1
@@ -324,6 +326,8 @@ globalThis.__native = {
   reselectTab: (id) => reselectedTabBarIds.push(id),
   keepSplashScreen: () => {},
   urlToReopen: () => null,
+  scrollTo: (id, x, y, animated) => scrollCalls.push(['scrollTo', id, x, y, animated]),
+  scrollToEnd: (id, animated) => scrollCalls.push(['scrollToEnd', id, animated]),
   alert: (callId, title, message, buttons, cancelable) => {
     shownAlerts.push({ title, message, buttons, cancelable })
     resolvesWith(nextAlertAnswer)(callId)
@@ -857,6 +861,21 @@ assert.ok(listTexts().includes('1,000 ITEMS · 0 DONE'))
 assert.ok(listTexts().includes('Swipe a row either way · pull to refresh')) // #header slot
 assert.ok(listTexts().includes('End of the list')) // #footer slot
 assert.equal(listWindow().children.length, 11) // the first row, and the offscreen ones after it
+
+// A FlatList's template ref scrolls its ScrollView: to a row by index (past the header), and to the end.
+scrollList(0) // a screen of 600 points
+await settle()
+press(buttonTitled('Row 500', listId))
+press(buttonTitled('To the end', listId))
+// Far away, each jumps to a screen short of it, then animates the rest: the rows on the way aren't rendered.
+const [jumpToRow, animateToRow, jumpToEnd, animateToEnd] = scrollCalls.slice(-4)
+assert.equal(animateToRow[3], 499 * ROW_HEIGHT) // no header layout reported here
+assert.deepEqual(jumpToRow.slice(0, 3), ['scrollTo', listViewId, null])
+assert.ok(jumpToRow[3] < animateToRow[3] && jumpToRow[4] === false && animateToRow[4] === true)
+assert.equal(jumpToEnd[4], false)
+assert.deepEqual(animateToEnd, ['scrollToEnd', listViewId, true])
+scrollList(0) // native would report where it went; back at the top for what follows
+await settle()
 
 // headerSearchBar: typing filters the list, closing the search clears it.
 assert.equal(viewsById[listId].props.headerSearchBar.placeholder, 'Search items')

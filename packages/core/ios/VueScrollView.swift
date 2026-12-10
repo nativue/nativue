@@ -2,6 +2,30 @@ import UIKit
 
 /// Scroll view behind <ScrollView>.
 final class VueScrollView: UIScrollView {
+    /// To an offset in points from the content's start, kept within it: { y: 0 } is the top, below a
+    /// header the content insets clear. nil leaves that axis where it is.
+    func scroll(toX x: Double?, y: Double?, animated: Bool) {
+        let insets = adjustedContentInset
+        let maxOffset = CGPoint(
+            x: max(-insets.left, contentSize.width - bounds.width + insets.right),
+            y: max(-insets.top, contentSize.height - bounds.height + insets.bottom)
+        )
+        let offset = CGPoint(
+            x: min(max(x.map { CGFloat($0) - insets.left } ?? contentOffset.x, -insets.left), maxOffset.x),
+            y: min(max(y.map { CGFloat($0) - insets.top } ?? contentOffset.y, -insets.top), maxOffset.y)
+        )
+
+        setContentOffset(offset, animated: animated)
+    }
+
+    /// To the bottom, or to the right end of a horizontal one.
+    func scrollToEnd(animated: Bool) {
+        // A horizontal one bounces sideways (setScrollDirection).
+        let end = Double.greatestFiniteMagnitude
+
+        scroll(toX: alwaysBounceHorizontal ? end : nil, y: alwaysBounceHorizontal ? nil : end, animated: animated)
+    }
+
     static let contentInsetAdjustmentBehaviors: [String: UIScrollView.ContentInsetAdjustmentBehavior] = [
         "automatic": .automatic,
         "scrollableAxes": .scrollableAxes,

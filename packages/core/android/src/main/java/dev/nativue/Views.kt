@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -261,6 +262,42 @@ class ScrollContainerView(context: Context) : ContainerView(context) {
         clipChildren = true // like a UIScrollView: scrolled content stays inside the list
         addView(scroller)
         addView(refreshIndicator)
+    }
+
+    /**
+     * To an offset in pixels, kept within the content and its insets (the keyboard's, the bars'); null
+     * leaves that axis where it is. After this batch's layout: content it added counts.
+     */
+    fun scrollTo(x: Float?, y: Float?, animated: Boolean) = afterLayout {
+        val content = scroller.getChildAt(0) ?: return@afterLayout
+        val maxX = content.width + scroller.paddingLeft + scroller.paddingRight - scroller.width
+        val maxY = content.height + scroller.paddingTop + scroller.paddingBottom - scroller.height
+        val targetX = (x?.toInt() ?: scroller.scrollX).coerceIn(0, maxX.coerceAtLeast(0))
+        val targetY = (y?.toInt() ?: scroller.scrollY).coerceIn(0, maxY.coerceAtLeast(0))
+
+        when {
+            !animated -> scroller.scrollTo(targetX, targetY)
+            scroller is ScrollView -> (scroller as ScrollView).smoothScrollTo(targetX, targetY)
+            else -> (scroller as HorizontalScrollView).smoothScrollTo(targetX, targetY)
+        }
+    }
+
+    // Once the next layout pass is done: the scroller's own, after the bridge's.
+    private fun afterLayout(action: () -> Unit) {
+        viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                action()
+
+                return true
+            }
+        })
+        scroller.requestLayout()
+    }
+
+    /** To the bottom, or to the right end of a horizontal one. */
+    fun scrollToEnd(animated: Boolean) {
+        if (scroller is ScrollView) scrollTo(null, Float.MAX_VALUE, animated) else scrollTo(Float.MAX_VALUE, null, animated)
     }
 
     fun setRefreshing(refreshing: Boolean) {

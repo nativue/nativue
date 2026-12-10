@@ -134,6 +134,20 @@ export interface TextInputMethods {
   clear(): void
 }
 
+/** A <ScrollView>'s template ref: `useTemplateRef<ScrollViewMethods>('list')`. */
+export interface ScrollViewMethods {
+  /** To an offset in points: { y: 0 } is the top. An axis left out stays; animated by default. */
+  scrollTo(options: { x?: number; y?: number; animated?: boolean }): void
+  /** To the bottom (the right end, horizontal): after a new message in a chat. */
+  scrollToEnd(options?: { animated?: boolean }): void
+}
+
+/** A <FlatList>'s template ref: a ScrollView's, and its rows by index. */
+export interface FlatListMethods extends ScrollViewMethods {
+  /** Brings the row to the top (the left, horizontal). */
+  scrollToIndex(options: { index: number; animated?: boolean }): void
+}
+
 export interface LayoutAnimationConfig {
   type: 'easeInEaseOut' | 'linear' | 'spring'
   duration: number
@@ -182,6 +196,9 @@ export interface NativeModule {
   setTimer(timerId: number, delay: number): void
   dismissKeyboard(): void
   setInputFocused(id: number, focused: boolean): void
+  /** In points; null keeps that axis where it is. */
+  scrollTo(id: number, x: number | null, y: number | null, animated: boolean): void
+  scrollToEnd(id: number, animated: boolean): void
   reselectTab(id: number): void
   configureNextLayoutAnimation(config: LayoutAnimationConfig): void
 

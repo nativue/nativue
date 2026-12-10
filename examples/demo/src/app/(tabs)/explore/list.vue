@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, LayoutAnimation, ref, StyleSheet, type Style } from 'vue'
+import {
+  computed,
+  LayoutAnimation,
+  ref,
+  StyleSheet,
+  useTemplateRef,
+  type FlatListMethods,
+  type Style,
+} from 'vue'
 import { CheckIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, PlusIcon } from '@nativue/icons/lucide'
 import { Stack, useRouter } from '@nativue/core/router'
 import {
@@ -18,6 +26,7 @@ const ROW_HEIGHT = 64
 const router = useRouter()
 const newItemText = ref('')
 const refreshing = ref(false)
+const list = useTemplateRef<FlatListMethods>('list')
 const query = ref('')
 
 const visibleItems = computed(() =>
@@ -47,7 +56,8 @@ const styles = computed(() =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     top: { paddingHorizontal: spacing.medium, paddingTop: spacing.medium, gap: 12 },
-    summary: { fontSize: 13, fontWeight: '600', color: colors.secondaryText },
+    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+    summary: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.secondaryText },
     form: { flexDirection: 'row', gap: 10 },
     input: {
       flex: 1,
@@ -144,12 +154,17 @@ function refresh() {
           <PlusIcon :size="24" color="#ffffff" :stroke-width="2.5" />
         </Pressable>
       </View>
-      <Text :style="styles.summary">
-        {{ items.length.toLocaleString('en-US') }} ITEMS · {{ doneCount }} DONE
-      </Text>
+      <View :style="styles.summaryRow">
+        <Text :style="styles.summary">
+          {{ items.length.toLocaleString('en-US') }} ITEMS · {{ doneCount }} DONE
+        </Text>
+        <Button title="Row 500" @press="list?.scrollToIndex({ index: 499 })" />
+        <Button title="To the end" @press="list?.scrollToEnd()" />
+      </View>
     </View>
 
     <FlatList
+      ref="list"
       :data="visibleItems"
       :item-height="ROW_HEIGHT"
       :key-extractor="(item) => item.id"
