@@ -76,13 +76,13 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
 
 Every `.vue` file in `src/app` is a screen, and its path is its URL:
 
-| File                  | URL                                                         |
-| --------------------- | ----------------------------------------------------------- |
-| `app/index.vue`       | `/`                                                         |
-| `app/items/[id].vue`  | `/items/42`, param `id`                                     |
-| `app/(tabs)/home.vue` | `/home`: a folder in parentheses groups without a path      |
-| `app/_layout.vue`     | the layout of its folder: `<Stack>`, `<Tabs>` or `<Drawer>` |
-| `app/+not-found.vue`  | shown when no route matches                                 |
+| File                  | URL                                                                      |
+| --------------------- | ------------------------------------------------------------------------ |
+| `app/index.vue`       | `/`                                                                      |
+| `app/items/[id].vue`  | `/items/42`, param `id`                                                  |
+| `app/(tabs)/home.vue` | `/home`: a folder in parentheses groups without a path                   |
+| `app/_layout.vue`     | the layout of its folder: `<Stack>`, `<Tabs>`, `<TopTabs>` or `<Drawer>` |
+| `app/+not-found.vue`  | shown when no route matches                                              |
 
 Import navigation from `@nativue/core/router`:
 
@@ -118,6 +118,9 @@ Import navigation from `@nativue/core/router`:
 - `usePreventRemove(hasUnsavedChanges, ({ leave }) => Alert.alert(..., [{ text: 'Discard', onPress:
 leave }]))` in a screen: while true, every way out (back button, swipes, Android's back,
   `router.back()`, navigations that pop it) calls it instead; `leave()` goes on.
+- `<TopTabs>` (a layout like `<Tabs>`): tabs across the top over pages swiped side by side; the
+  screen around it has the header. Its `#tabBar` slot also gets `position`, an animated value for an
+  indicator.
 - `<Drawer>` (a layout like `<Tabs>`, with `<Drawer.Screen :options="{ title, drawerIcon }">`): items
   switched from a side panel, opened by an edge swipe or the menu button its screens get;
   `useDrawer()` gives `open()`, `close()`, `toggle()`, `isOpen` of the nearest one, `useDrawer('main')`

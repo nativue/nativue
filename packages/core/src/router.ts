@@ -45,6 +45,8 @@ import {
   type EdgeInsets,
 } from './appearance'
 import { FOCUS_KEY, useIsFocused } from './focus'
+import { Animated, type AnimatedNode } from './animated'
+import type { LayoutEvent } from './types'
 import { Pressable } from './components'
 import { setURLNavigation } from './native-events'
 import { addDevTools, isDevelopment } from './dev-tools'
@@ -109,6 +111,8 @@ export interface ScreenOptions {
   // <Tabs> only
   tabBarLabel?: string
   tabBarIcon?: NavigationIcon
+  /** <TopTabs>: the icons above the labels ('top', the default) or before them ('start'). */
+  tabBarIconPosition?: 'top' | 'start'
   tabBarBadge?: string | number
   tabBarActiveTintColor?: string // the whole bar's: set it in <Tabs :screen-options>
   tabBarInactiveTintColor?: string
@@ -117,8 +121,8 @@ export interface ScreenOptions {
   // <Drawer> only; the position, width, swipe and colors are the whole drawer's: set them in
   // <Drawer :screen-options>
   drawerLabel?: string
-  /** A component (an @nativue/icons icon) or an image: the default content draws these. */
-  drawerIcon?: Component | { uri: string }
+  /** As tabBarIcon, or another component, which draws itself. */
+  drawerIcon?: NavigationIcon | Component
   drawerPosition?: 'left' | 'right'
   drawerWidth?: number
   drawerSwipeEnabled?: boolean
@@ -247,6 +251,11 @@ export interface TabBarSlotProps {
   tabs: { name: string; label: string; options: ScreenOptions; focused: boolean }[]
   activeIndex: number
   select: (index: number) => void
+}
+
+/** <TopTabs>' #tabBar: also the pages' position, following the swipe (1.5: halfway from the 2nd to the 3rd). */
+export interface TopTabBarSlotProps extends TabBarSlotProps {
+  position: AnimatedNode
 }
 
 /** What a custom header (the `header` option) gets. */
@@ -1484,7 +1493,24 @@ function useOrderedTabs(navigator: TabsNavigator, declaredNames: string[], layou
     flush: 'post',
   })
 
-  return { orderedTabs, selectedPosition }
+  // `index` is the tab's position in the bar; one gone already (a guard just hid it) is ignored.
+  function selectTabAt(index: number) {
+    const tab = orderedTabs.value[index]
+
+    if (tab) navigator.state.activeIndex = navigator.tabs.indexOf(tab)
+  }
+
+  return { orderedTabs, selectedPosition, selectTabAt }
+}
+
+// The `tabBar` prop as the #tabBar slot's render function. Made once, so the custom bar doesn't get a
+// new render function, and re-render, with every render of its navigator.
+function useTabBarComponentRender<SlotProps>(tabBar: () => Component | undefined) {
+  return computed(() => {
+    const component = tabBar()
+
+    return component && ((barProps: SlotProps) => [h(component, barProps as object)])
+  })
 }
 
 const TabsNavigatorComponent = defineComponent({
@@ -1506,23 +1532,13 @@ const TabsNavigatorComponent = defineComponent({
     const navigator = (layoutEntry.navigator ??= createTabsNavigator(layoutEntry)) as TabsNavigator
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
 
-    const { orderedTabs, selectedPosition } = useOrderedTabs(
+    const { orderedTabs, selectedPosition, selectTabAt } = useOrderedTabs(
       navigator,
       declaredNames,
       layoutEntry.node,
     )
 
-    // `index` is the tab's position in the bar.
-    function selectTabAt(index: number) {
-      navigator.state.activeIndex = navigator.tabs.indexOf(orderedTabs.value[index])
-    }
-
-    // Made once, so the custom bar doesn't get a new render function, and re-render, with every <Tabs>'.
-    const tabBarComponentRender = computed(() => {
-      const component = props.tabBar
-
-      return component && ((barProps: TabBarSlotProps) => [h(component, barProps)])
-    })
+    const tabBarComponentRender = useTabBarComponentRender<TabBarSlotProps>(() => props.tabBar)
 
     // Tapping the active tab of a custom bar again does what the native bar does: back to the tab's first
     // screen, or its list scrolled to the top.
@@ -1651,14 +1667,6 @@ const DefaultDrawerContent = defineComponent({
     const insets = useSafeAreaInsets()
     const colorScheme = useColorScheme()
 
-    function itemIcon(icon: ScreenOptions['drawerIcon'], color: string) {
-      if (!icon) return null
-      if ('uri' in icon) return h('Image', { source: icon, style: { width: 22, height: 22 } })
-
-      // Raw: options set in a layout are reactive, and Vue warns about a proxied component.
-      return h(toRaw(icon), { color, size: 22 })
-    }
-
     return () => {
       const defaults = DEFAULT_DRAWER_COLORS[colorScheme.value]
       const activeTint = props.screenOptions?.drawerActiveTintColor ?? defaults.activeTint
@@ -1693,7 +1701,7 @@ const DefaultDrawerContent = defineComponent({
                 onPress: () => props.select(index),
               },
               () => [
-                itemIcon(item.options.drawerIcon, color),
+                optionIcon(item.options.drawerIcon, color, 22),
                 h('Text', { style: { fontSize: 15, fontWeight: '600', color } }, item.label),
               ],
             )
@@ -1797,7 +1805,7 @@ const DrawerNavigatorComponent = defineComponent({
         ? (layoutEntry.navigator as DrawerNavigator)
         : (layoutEntry.navigator = createDrawerNavigator(layoutEntry))
     const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
-    const { orderedTabs, selectedPosition } = useOrderedTabs(
+    const { orderedTabs, selectedPosition, selectTabAt } = useOrderedTabs(
       navigator,
       declaredNames,
       layoutEntry.node,
@@ -1929,6 +1937,244 @@ const DrawerNavigatorComponent = defineComponent({
   },
 })
 
+// A <TopTabs> page: no header of its own (the screen around the top tabs has the header).
+const TopTabScreen = defineComponent({
+  props: {
+    tab: ENTRY_PROP,
+    navigator: { type: Object as PropType<TabsNavigator>, required: true },
+    ...OPTIONS_PROPS,
+  },
+
+  setup(props) {
+    const isActive = () => props.navigator.tabs[props.navigator.state.activeIndex] === props.tab
+    let hasBeenActive = false // once mounted, a lazy page stays mounted
+
+    provideFocus(isActive)
+    const onSafeAreaInsetsChange =
+      props.tab.node.type === 'page' ? provideSafeAreaInsets() : () => {}
+
+    provide(STACK_SCREEN_KEY, null)
+
+    return () => {
+      if (props.navigator.isAllowed?.(props.tab.node) === false) return null
+
+      const options = mergedOptions(props.tab, props.screenOptions, props.optionsByRouteName)
+
+      hasBeenActive ||= isActive()
+
+      return h('Screen', { headerShown: false, onSafeAreaInsetsChange }, [
+        !options.lazy || hasBeenActive ? screenContent(props.tab) : null,
+      ])
+    }
+  },
+})
+
+// An icon option in a bar drawn in Vue, as the native bars draw it: an SF Symbol's name (iOS), an image,
+// or an @nativue/icons icon. Another component draws itself.
+function optionIcon(icon: NavigationIcon | Component | undefined, color: string, size: number) {
+  if (!icon) return null
+  // An image keeps its own colors.
+  if (typeof icon === 'object' && 'uri' in icon) {
+    return h('Image', { source: icon, style: { width: size, height: size } })
+  }
+
+  const nativeIcon = iconProps(icon as NavigationIcon)
+
+  if (nativeIcon.systemImage || nativeIcon.image || nativeIcon.drawnIcon) {
+    return h('NavigationIcon', {
+      navigationIcon: nativeIcon,
+      iconSize: size,
+      iconTint: processColor(color),
+      style: { width: size, height: size },
+    })
+  }
+
+  // Raw: options set in a layout are reactive, and Vue warns about a proxied component.
+  return h(toRaw(icon) as Component, { color, size })
+}
+
+const DEFAULT_TOP_TAB_COLORS = {
+  light: { background: '#ffffff', active: '#0a84ff', inactive: '#6b6b70', separator: '#e5e5ea' },
+  dark: { background: '#1c1c1e', active: '#0a84ff', inactive: '#a1a1a6', separator: '#38383a' },
+}
+
+// The tabs in a row, the active one's label in the active color, and an indicator under it that follows
+// the pages as they're swiped.
+const DefaultTopTabBar = defineComponent({
+  props: {
+    tabs: { type: Array as PropType<TopTabBarSlotProps['tabs']>, required: true },
+    select: { type: Function as PropType<(index: number) => void>, required: true },
+    position: { type: Object as PropType<AnimatedNode>, required: true },
+    screenOptions: Object as PropType<ScreenOptions>,
+  },
+
+  setup(props) {
+    const colorScheme = useColorScheme()
+    // Without a header above (a layout tab of <Tabs>), it starts below the status bar.
+    const insets = useSafeAreaInsets()
+    const width = shallowRef(0)
+    const tabWidth = computed(() => width.value / Math.max(props.tabs.length, 1))
+    // A native node each: one per width the bar takes (a rotation goes back and forth), not per layout.
+    const offsetsByTabWidth = new Map<number, AnimatedNode>()
+    const indicatorOffset = computed(() => {
+      const offset =
+        offsetsByTabWidth.get(tabWidth.value) ??
+        props.position.interpolate({ inputRange: [0, 1], outputRange: [0, tabWidth.value] })
+
+      offsetsByTabWidth.set(tabWidth.value, offset)
+
+      return offset
+    })
+
+    return () => {
+      const defaults = DEFAULT_TOP_TAB_COLORS[colorScheme.value]
+      const iconsOnTop = props.screenOptions?.tabBarIconPosition !== 'start'
+      const hasIconsOnTop = iconsOnTop && props.tabs.some((tab) => tab.options.tabBarIcon)
+      const activeTint = props.screenOptions?.tabBarActiveTintColor ?? defaults.active
+      const inactiveTint = props.screenOptions?.tabBarInactiveTintColor ?? defaults.inactive
+
+      return h(
+        'View',
+        {
+          role: 'tablist',
+          style: {
+            flexDirection: 'row',
+            height: insets.value.top + (hasIconsOnTop ? 64 : 48),
+            paddingTop: insets.value.top,
+            backgroundColor: props.screenOptions?.tabBarBackgroundColor ?? defaults.background,
+            borderBottomWidth: 1,
+            borderColor: defaults.separator,
+          },
+          onLayout: (layout: LayoutEvent) => (width.value = layout.width),
+        },
+        [
+          ...props.tabs.map((tab, index) =>
+            h(
+              Pressable as Component,
+              {
+                key: tab.name,
+                role: 'tab',
+                'aria-selected': tab.focused,
+                style: {
+                  flex: 1,
+                  flexDirection: iconsOnTop ? 'column' : 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: iconsOnTop ? 4 : 8,
+                },
+                onPress: () => props.select(index),
+              },
+              () => {
+                const color = tab.focused ? activeTint : inactiveTint
+
+                return [
+                  optionIcon(tab.options.tabBarIcon, color, 22),
+                  h('Text', { style: { fontSize: 15, fontWeight: '600', color } }, tab.label),
+                ]
+              },
+            ),
+          ),
+          h('View', {
+            style: {
+              position: 'absolute',
+              left: 0,
+              bottom: 0,
+              width: tabWidth.value,
+              height: 3,
+              borderTopLeftRadius: 3,
+              borderTopRightRadius: 3,
+              backgroundColor: activeTint,
+              transform: [{ translateX: indicatorOffset.value }],
+            },
+          }),
+        ],
+      )
+    }
+  },
+})
+
+// Tabs across the top, their pages side by side: swiped between, or switched with a tap. Each file in
+// the folder is a tab, as in <Tabs>; the screen around it has the header.
+const TopTabsNavigatorComponent = defineComponent({
+  name: 'TopTabs',
+  // Attributes go to the Pager.
+  inheritAttrs: false,
+  props: {
+    screenOptions: Object as PropType<ScreenOptions>,
+    // The same as the #tabBar slot: a component that gets the slot's props.
+    tabBar: [Object, Function] as PropType<Component>,
+  },
+  slots: Object as SlotsType<{
+    default?: () => VNode[]
+    tabBar?: (props: TopTabBarSlotProps) => VNode[]
+  }>,
+
+  setup(props, { attrs, slots }) {
+    const layoutEntry = inject(LAYOUT_ENTRY_KEY)!
+    const navigator = (layoutEntry.navigator ??= createTabsNavigator(layoutEntry)) as TabsNavigator
+    const { optionsByRouteName, declaredNames } = provideNavigatorOptions()
+    const { orderedTabs, selectedPosition, selectTabAt } = useOrderedTabs(
+      navigator,
+      declaredNames,
+      layoutEntry.node,
+    )
+    const position = new Animated.Value(selectedPosition())
+    // Mapped natively: the indicator follows the swipe without JS.
+    const onPagescroll = Animated.event<{ position: number }>({ position })
+
+    const tabBarComponentRender = useTabBarComponentRender<TopTabBarSlotProps>(() => props.tabBar)
+
+    function renderDefaultTabBar(barProps: TopTabBarSlotProps) {
+      return [h(DefaultTopTabBar, { ...barProps, screenOptions: props.screenOptions })]
+    }
+
+    // One function, so the bar doesn't get a new one, and re-render, with every <TopTabs>' render; it reads
+    // the slot each time it's called.
+    function renderBar(barProps: TabBarSlotProps) {
+      const renderTabBar = slots.tabBar ?? tabBarComponentRender.value ?? renderDefaultTabBar
+
+      return renderTabBar({ ...barProps, position })
+    }
+
+    return () => {
+      return h('View', { style: { flex: 1 } }, [
+        h(CustomTabBar, {
+          navigator,
+          orderedTabs: orderedTabs.value,
+          screenOptions: props.screenOptions,
+          optionsByRouteName,
+          render: renderBar,
+          selectTabAt,
+          reselect: () => {},
+        }),
+        h(
+          'Pager',
+          {
+            // First: the navigator's own handlers can't be replaced.
+            ...attrs,
+            style: { flex: 1 },
+            selectedIndex: selectedPosition(),
+            onPageselect: ({ index }: { index: number }) => selectTabAt(index),
+            onPagescroll,
+          },
+          [
+            slots.default?.(),
+            ...orderedTabs.value.map((tab) =>
+              h(TopTabScreen, {
+                key: tab.key,
+                tab,
+                navigator,
+                screenOptions: props.screenOptions,
+                optionsByRouteName,
+              }),
+            ),
+          ],
+        ),
+      ])
+    }
+  },
+})
+
 // <Redirect href="/login" />: goes there in place of the screen it's in, each time that screen shows (a
 // tab mounted in the background doesn't). The first screen of a stack or a tab stays under it: there's
 // nothing to put in its place.
@@ -1963,6 +2209,10 @@ export const Tabs = Object.assign(TabsNavigatorComponent, {
   Protected: ProtectedScreens,
 })
 export const Drawer = Object.assign(DrawerNavigatorComponent, {
+  Screen: NavigatorScreen,
+  Protected: ProtectedScreens,
+})
+export const TopTabs = Object.assign(TopTabsNavigatorComponent, {
   Screen: NavigatorScreen,
   Protected: ProtectedScreens,
 })

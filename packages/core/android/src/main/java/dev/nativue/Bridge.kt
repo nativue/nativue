@@ -814,6 +814,12 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
         "ScreenStack" -> NativeNode(ScreenStackView(activity), measuresContent = false)
 
+        "Pager" -> {
+            val pager = PagerView(activity)
+            pager.onPageSelect = { index -> dispatchEvent("pageselect", id, mapOf("index" to index)) }
+            NativeNode(pager, measuresContent = false)
+        }
+
         "TabBar" -> {
             val tabBar = TabBarView(activity)
             tabBar.onTabChange = { index -> dispatchEvent("tabchange", id, mapOf("index" to index)) }
@@ -879,6 +885,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         }
 
         "TextInput" -> NativeNode(makeTextInput(id), measuresContent = true)
+        "NavigationIcon" -> NativeNode(NavigationIconView(activity), measuresContent = false)
 
         "Switch" -> {
             val toggle = ToggleSwitch(activity)
@@ -1036,6 +1043,12 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "headerLeftItems" -> (view as? ScreenView)?.header?.setItems(value, side = "left")
 
+            "navigationIcon" -> (view as? NavigationIconView)?.icon = value as? Map<*, *> ?: emptyMap<String, Any>()
+
+            "iconSize" -> (view as? NavigationIconView)?.size = (value as? Number)?.toFloat() ?: 24f
+
+            "iconTint" -> (view as? NavigationIconView)?.tint = androidColor(value)
+
             "headerSearchBar" -> (view as? ScreenView)?.header?.setSearchBar(value as? Map<*, *>)
 
             "stackPresentation" -> (view as? ScreenView)?.stackPresentation = value as? String ?: "push"
@@ -1051,7 +1064,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
 
             "tabBarItem" -> (view as? ScreenView)?.tabBarItem = value as? Map<*, *> ?: emptyMap<String, Any>()
 
-            "selectedIndex" -> (view as? TabBarView)?.selectedIndex = int(value)
+            "selectedIndex" -> {
+                (view as? TabBarView)?.selectedIndex = int(value)
+                (view as? PagerView)?.selectedIndex = int(value)
+            }
 
             "activeTintColor" -> (view as? TabBarView)?.activeTintColor = androidColor(value)
 
@@ -1186,6 +1202,14 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
      */
     private fun setAnimatedEvent(eventName: String, mapping: Map<*, *>?, viewId: Int) {
         val view = nodesById[viewId]?.view ?: return
+
+        if (view is PagerView && eventName == "pagescroll") {
+            val positionNodeId = (mapping?.get("position") as? Number)?.toInt()
+
+            view.onPositionChange = positionNodeId?.let { nodeId -> { position -> animatedGraph.setValue(position, nodeId) } }
+            return
+        }
+
         val scrollView = view as? ScrollContainerView
         if (scrollView == null || eventName != "scroll") {
             val fieldsToNodeIds = mapping?.entries?.associate { (field, nodeId) -> field.toString() to int(nodeId) }

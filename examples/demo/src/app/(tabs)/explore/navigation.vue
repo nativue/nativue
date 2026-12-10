@@ -97,6 +97,7 @@ const styles = computed(() =>
 
     <Section title="Tabs">
       <Button title="Switch to the Welcome tab" @press="router.navigate('/')" />
+      <Button title="Open top tabs" @press="router.push('/explore/top-tabs')" />
     </Section>
 
     <Section title="Custom tab bar" footer="A bar drawn in Vue: <Tabs :tab-bar>.">

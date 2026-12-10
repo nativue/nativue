@@ -96,12 +96,13 @@ its own history.
 | `gestureEnabled`                                       | `boolean`                                                                                   | iOS: swiping back (from the left edge, and from anywhere on iOS 26+) and a modal's swipe down; on by default, header or not. Android's system back always goes back |
 | `tabBarLabel`                                          | `string`                                                                                    | the tab's label, when it differs from `title`                                                                                                                       |
 | `tabBarIcon`                                           | an icon, see below                                                                          | the tab's icon                                                                                                                                                      |
+| `tabBarIconPosition`                                   | `'top' \| 'start'`                                                                          | `<TopTabs>`: the icons above the labels, or before them                                                                                                             |
 | `tabBarBadge`                                          | `string \| number`                                                                          | a badge on the tab                                                                                                                                                  |
 | `tabBarActiveTintColor`, `tabBarInactiveTintColor`     | `string`                                                                                    | the tab bar's colors: set them in `<Tabs :screen-options>`                                                                                                          |
 | `tabBarBackgroundColor`                                | `string`                                                                                    | the tab bar's background (Android and iOS 18; iOS 26 keeps its glass bar)                                                                                           |
 | `lazy`                                                 | `boolean`                                                                                   | in `<Tabs>`: builds the tab only when it's first opened                                                                                                             |
 | `drawerLabel`                                          | `string`                                                                                    | the item's label in a `<Drawer>`, when it differs from `title`                                                                                                      |
-| `drawerIcon`                                           | a component (`@nativue/icons`) or `{ uri }`                                                 | the item's icon in the drawer's default content                                                                                                                     |
+| `drawerIcon`                                           | as `tabBarIcon`, or another component                                                       | the item's icon in the drawer's default content                                                                                                                     |
 | `drawerPosition`                                       | `'left' \| 'right'`                                                                         | the side it slides in from; `'left'` by default                                                                                                                     |
 | `drawerWidth`                                          | `number`                                                                                    | the panel's width; up to 320, leaving 56 of the screen                                                                                                              |
 | `drawerSwipeEnabled`                                   | `boolean`                                                                                   | `false` turns off opening and closing it with a swipe                                                                                                               |
@@ -301,6 +302,44 @@ import { Drawer } from '@nativue/core/router'
     </View>
   </template>
 </Drawer>
+```
+
+## Top tabs
+
+Tabs across the top, their pages side by side: swipe between them, or tap a tab. Each file in the folder
+is a tab, as in `<Tabs>`:
+
+```vue
+<!-- src/app/feed/_layout.vue -->
+<script setup lang="ts">
+import { TopTabs } from '@nativue/core/router'
+</script>
+
+<template>
+  <TopTabs>
+    <TopTabs.Screen name="index" :options="{ title: 'Recent' }" />
+    <TopTabs.Screen name="popular" :options="{ title: 'Popular' }" />
+  </TopTabs>
+</template>
+```
+
+The pages have no header of their own: the screen around the top tabs has it (in a stack, show it with
+`<Stack.Screen name="feed" :options="{ headerShown: true, title: 'Feed' }" />`). `router.navigate('/feed/popular')`
+switches to a tab, and a list that scrolls sideways inside a page keeps its own swipe.
+
+`tabBarIcon` takes what `<Tabs>`' does (an `@nativue/icons` icon, an image, an SF Symbol's name on iOS),
+above a tab's label, or before it with `tabBarIconPosition: 'start'` (in `:screen-options`);
+`tabBarActiveTintColor`, `tabBarInactiveTintColor` and `tabBarBackgroundColor` color the bar; `lazy`
+mounts a page the first time it shows. To draw the bar yourself, use the `#tabBar` slot (or the `tabBar`
+prop): it gets what `<Tabs>`' does, and `position`, an animated value that follows the pages as they're
+swiped (1.5 is halfway from the second to the third), for an indicator:
+
+```vue
+<TopTabs>
+  <template #tabBar="{ tabs, select, position }">
+    <MyTopTabBar :tabs="tabs" :position="position" @select="select" />
+  </template>
+</TopTabs>
 ```
 
 ## Protected routes and redirects
