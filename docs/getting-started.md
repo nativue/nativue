@@ -34,7 +34,9 @@ terminal (every connected app reloads), `Cmd+R` in the iOS simulator or `R` twic
 emulator.
 
 If a dev server is already running, they only build and open the app, and it connects to that
-server. `--no-dev` never starts one: `npm run ios -- --no-dev`. To run the dev server alone:
+server. `--no-dev` never starts one: `npm run ios -- --no-dev`. In the dev server's terminal, `i` and
+`a` do the same: they build the app and open it on the iOS simulator (on a Mac) or the Android
+emulator, while the server keeps running. To run the dev server alone:
 
 ```sh
 npm run dev

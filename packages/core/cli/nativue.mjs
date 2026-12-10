@@ -7,6 +7,7 @@
 //                                    folder, android/app/src/main/assets/main.bundle.js); Hermes bytecode
 //                                    with --production; --no-prebuild leaves ios/ and android/ as they are
 //   nativue dev                    serves the app and updates it on save, keeping its state where it can
+//                                    (i and a in its terminal build and open the app; r reloads it)
 //   nativue run <ios | android>    builds, installs and opens the app on a simulator or emulator, then
 //                                    keeps going as `nativue dev` (unless one is already running);
 //                                    --device for a phone, --device <name or id> for a given one;
@@ -24,6 +25,7 @@ import { build, createLogger, createServer, loadConfigFromFile, transformWithOxc
 import vue from '@vitejs/plugin-vue'
 import http from 'node:http'
 import net from 'node:net'
+import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, watch } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { relative } from 'node:path'
@@ -594,14 +596,20 @@ async function dev() {
     })
     // Limitation: Every interface, so phones reach it, and anyone on the network can download the bundle
     // and drive the app (/command).
-    .listen(PORT, () => console.log(`dev server: http://localhost:${PORT}`))
+    .listen(PORT, () => printDevServerHeader(process.stdin.isTTY))
+
+  process.on('exit', stopAppBuilds)
 
   if (process.stdin.isTTY) {
-    console.log('press r to reload the app')
     process.stdin.setRawMode(true)
     process.stdin.on('data', (key) => {
-      if (key[0] === 3) process.exit(130) // ctrl+c, which raw mode turns into a key
-      if (key.toString() === 'r') reloadApps()
+      if (key[0] === 3) process.exit(130) // ctrl+c, which raw mode turns into a key (exit stops the builds)
+
+      const pressed = key.toString().toLowerCase()
+
+      if (pressed === 'r') reloadApps()
+      if (pressed === 'i') openApp('ios')
+      if (pressed === 'a') openApp('android')
     })
   }
 
@@ -706,6 +714,83 @@ async function runApp(platform, args) {
 
 // The platforms dev and build generate: iOS needs a Mac, where its projects build.
 const LOCAL_PLATFORMS = process.platform === 'darwin' ? PLATFORMS : ['android']
+
+const DEV_SHORTCUTS = [
+  ['i', 'build and open the iOS app on a simulator', 'ios'],
+  ['a', 'build and open the Android app on an emulator', 'android'],
+  ['r', 'reload the apps'],
+  ['ctrl+c', 'stop'],
+]
+
+function printDevServerHeader(takesKeys) {
+  console.log(
+    `\n${styleText('bold', 'nativue')} dev server  ${styleText('cyan', `http://localhost:${PORT}`)}\n`,
+  )
+
+  if (!takesKeys) return
+
+  const shortcuts = DEV_SHORTCUTS.filter(
+    ([, , platform]) => !platform || LOCAL_PLATFORMS.includes(platform),
+  )
+
+  for (const [key, description] of shortcuts) {
+    console.log(
+      `  ${styleText('dim', '›')} ${styleText('bold', key.padEnd(6))} ${styleText('dim', description)}`,
+    )
+  }
+
+  console.log()
+}
+
+// The builds `i` and `a` started, by platform: stopped with the dev server.
+const appBuilds = new Map()
+// One at a time: both write the same bundle.
+let lastAppBuild = Promise.resolve()
+
+// `nativue run <platform> --no-dev` in its own process: the build doesn't hold up this server, which the
+// app then loads from.
+function openApp(platform) {
+  if (!LOCAL_PLATFORMS.includes(platform)) return console.log('Building the iOS app needs a Mac.')
+  if (appBuilds.has(platform)) return console.log(`The ${platform} app is already being built.`)
+
+  appBuilds.set(platform, null)
+  lastAppBuild = lastAppBuild.then(() => buildAndOpenApp(platform))
+}
+
+function buildAndOpenApp(platform) {
+  console.log(`\n${styleText('bold', `› Building the ${platform} app`)}`)
+
+  return new Promise((resolve) => {
+    // Its own process group: stopping the dev server stops xcodebuild or Gradle under it too.
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(import.meta.url), 'run', platform, '--no-dev'],
+      {
+        stdio: ['ignore', 'inherit', 'inherit'],
+        detached: true,
+      },
+    )
+
+    function finish(failure) {
+      appBuilds.delete(platform)
+      if (failure) console.log(styleText('red', `The ${platform} app didn't open: ${failure}`))
+
+      resolve()
+    }
+
+    appBuilds.set(platform, child)
+    child.on('error', (error) => finish(error.message))
+    child.on('exit', (code) => finish(code === 0 ? null : 'see the output above.'))
+  })
+}
+
+function stopAppBuilds() {
+  for (const child of appBuilds.values()) {
+    try {
+      if (child?.pid) process.kill(-child.pid, 'SIGTERM')
+    } catch {} // already gone
+  }
+}
 
 /** ios/ and android/ from nativue.config.ts, or, with `prebuild: false`, only the packages' links. */
 function generateNativeProjects(platforms, { force = false } = {}) {
