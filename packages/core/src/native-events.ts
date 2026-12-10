@@ -77,15 +77,29 @@ export function onOpenURL(listener: URLListener): NativeSubscription {
   return subscribe(urlEntries, listener)
 }
 
-/** The router's: where a URL no onOpenURL listener took goes. */
+/** The router's, once the app has mounted: where a URL no onOpenURL listener took goes. */
 export function setURLNavigation(navigate: (url: string) => void): void {
   navigateToURL = navigate
+
+  const keptURL = __native.urlToReopen()
+  const urls = keptURL && !pendingURLs.includes(keptURL) ? [keptURL, ...pendingURLs] : pendingURLs
+
+  pendingURLs = []
+  urls.forEach((url) => globalThis.__openURL(url))
 }
 
+// URLs that came before the app mounted wait for it.
+let pendingURLs: string[] = []
+
 globalThis.__openURL = (url) => {
+  if (!navigateToURL) {
+    pendingURLs.push(url)
+    return
+  }
+
   if (callEach(urlEntries, (listener) => listener(url))) return
 
-  navigateToURL?.(url)
+  navigateToURL(url)
 }
 
 /**

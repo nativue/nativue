@@ -75,8 +75,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
     private val sendToJavaScript: (String, Any?) -> Unit = { eventName, payload ->
         evaluate { runtime?.call("__nativeEvent", eventName, payload) }
     }
-    /** A URL that came before the bundle (from the dev server, in debug): sent once it has run. */
-    private var pendingURL: String? = null
+    /** Debug builds: the URL the app was opened with, until JS reads it. Only touched on the JS thread. */
+    private var urlToReopen: String? = null
 
     /** AppState.current: "active" or "background". Only touched on the JS thread. */
     private var appState = "active"
@@ -256,7 +256,8 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         evaluate {
             val runningRuntime = runtime
 
-            if (runningRuntime == null) pendingURL = url else runningRuntime.call("__openURL", url)
+            if (isDebuggable && savedNavigation == null) urlToReopen = url
+            runningRuntime?.call("__openURL", url)
         }
     }
 
@@ -280,8 +281,6 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             runtime?.destroy()
             runtime = JavaScriptRuntime(nativeFunctions(), ::reportError)
             runtime?.evaluate(bundle, "main.bundle.js")
-            pendingURL?.let { url -> runtime?.call("__openURL", url) }
-            pendingURL = null
         }
     }
 
@@ -455,6 +454,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         put("colorScheme") { _ -> colorScheme() }
         put("appState") { _ -> appState }
         put("savedNavigation") { _ -> savedNavigation }
+        put("urlToReopen") { _ -> urlToReopen.takeIf { savedNavigation == null }.also { urlToReopen = null } }
         put("saveNavigation") { arguments -> savedNavigation = arguments[0] as String }
         put("accessibilityInfo") { _ -> accessibilityStatus(activity) }
         put("announce") { arguments ->

@@ -169,6 +169,8 @@ export interface NativeModule {
   /** Development: the navigation saveNavigation kept, which outlives the JavaScript runtime. */
   savedNavigation(): string | null
   saveNavigation(routes: string): void
+  /** Debug builds: the URL the app was opened with, once, unless the navigation is saved. */
+  urlToReopen(): string | null
   accessibilityInfo(): { screenReaderEnabled: boolean; reduceMotionEnabled: boolean }
   announce(message: string): void
   create(id: number, type: string): void

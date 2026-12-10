@@ -323,6 +323,7 @@ globalThis.__native = {
   setStatusBar: (style, hidden) => statusBarCalls.push([style, hidden]),
   reselectTab: (id) => reselectedTabBarIds.push(id),
   keepSplashScreen: () => {},
+  urlToReopen: () => null,
   alert: (callId, title, message, buttons, cancelable) => {
     shownAlerts.push({ title, message, buttons, cancelable })
     resolvesWith(nextAlertAnswer)(callId)

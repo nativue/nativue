@@ -32,7 +32,8 @@ open class NativueActivity : FragmentActivity() {
         bridge = Bridge(this, rootView)
         bridge.onCanGoBackChange = ::setHandlesBack
         bridge.start()
-        intent.data?.let(::openURL)
+        // Recreated (a configuration change, a restored process): the URL was already opened.
+        if (savedInstanceState == null) intent.data?.let(::openURL)
     }
 
     private fun openURL(uri: Uri) {
