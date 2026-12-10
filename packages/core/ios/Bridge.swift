@@ -544,7 +544,7 @@ final class Bridge {
             let animated = arguments[3] as? Bool ?? true
 
             enqueue { [unowned self] in
-                afterLayout { (nodesById[id]?.view as? VueScrollView)?.scroll(toX: x, y: y, animated: animated) }
+                afterLayout { [unowned self] in (nodesById[id]?.view as? VueScrollView)?.scroll(toX: x, y: y, animated: animated) }
             }
         }
 
@@ -552,7 +552,7 @@ final class Bridge {
             let (id, animated) = (int(arguments[0]), arguments[1] as? Bool ?? true)
 
             enqueue { [unowned self] in
-                afterLayout { (nodesById[id]?.view as? VueScrollView)?.scrollToEnd(animated: animated) }
+                afterLayout { [unowned self] in (nodesById[id]?.view as? VueScrollView)?.scrollToEnd(animated: animated) }
             }
         }
 
