@@ -20,6 +20,7 @@ declare module '@nativue/core/router' {
     '/explore/audio': {}
     '/explore/auth-session': {}
     '/explore/biometrics': {}
+    '/explore/camera': {}
     '/explore/clipboard': {}
     '/explore/components': {}
     '/explore/console': {}

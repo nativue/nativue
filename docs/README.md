@@ -36,8 +36,9 @@ New to nativue? Start with [Getting started](getting-started.md).
 | [`SafeAreaView`](components/safe-area-view.md)                 | keeps content clear of the notch and system bars      |
 | [`KeyboardAvoidingView`](components/keyboard-avoiding-view.md) | moves content above the keyboard                      |
 
-Navigation components (`Stack`, `Tabs`, `Link`) are in [Navigation](navigation.md), and `<svg>` in
-[`@nativue/svg`](../packages/svg/README.md).
+Navigation components (`Stack`, `Tabs`, `Link`) are in [Navigation](navigation.md), `<svg>` in
+[`@nativue/svg`](../packages/svg/README.md), and `<CameraView>` in
+[`@nativue/camera`](../packages/camera/README.md).
 
 ## Working on nativue itself
 

@@ -8,6 +8,7 @@ import {
   BlendIcon,
   BlocksIcon,
   BugIcon,
+  CameraIcon,
   ChartSplineIcon,
   ClipboardCopyIcon,
   CompassIcon,
@@ -184,6 +185,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Face ID, Touch ID and fingerprint: @nativue/biometrics',
         icon: ScanFaceIcon,
         tint: colors.purple,
+      },
+      {
+        href: '/explore/camera',
+        title: 'Camera',
+        subtitle: 'Preview, photos and QR codes: @nativue/camera',
+        icon: CameraIcon,
+        tint: colors.orange,
       },
       {
         href: '/explore/clipboard',

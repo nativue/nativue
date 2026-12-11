@@ -83,6 +83,9 @@ const POSITION = {
   },
   timestamp: 0,
 }
+// @nativue/camera's permission, granted when the screen asks for it, and the photos it took, by cameraId.
+let cameraPermissionStatus = 'undetermined'
+const takenPictureCameraIds = []
 // The commands @nativue/webview sent, as [name, webViewId, script?].
 const webViewCommands = []
 // What @nativue/secure-store's native side keeps, by key.
@@ -278,6 +281,32 @@ globalThis.__native = {
       },
     ]),
   ),
+  'pluginAsync:camera.getPermission': (callId) =>
+    resolvesWith({
+      status: cameraPermissionStatus,
+      granted: cameraPermissionStatus === 'granted',
+      canAskAgain: true,
+    })(callId),
+  'pluginAsync:camera.requestPermission': (callId) => {
+    cameraPermissionStatus = 'granted'
+    resolvesWith({ status: 'granted', granted: true, canAskAgain: true })(callId)
+  },
+  'pluginAsync:camera.getMicrophonePermission': resolvesWith({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+  }),
+  'pluginAsync:camera.requestMicrophonePermission': resolvesWith({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+  }),
+  'pluginAsync:camera.takePicture': (callId, cameraId) => {
+    takenPictureCameraIds.push(cameraId)
+    resolvesWith({ uri: 'file:///cache/nativue-camera/1.jpg', width: 3024, height: 4032 })(callId)
+  },
+  'pluginAsync:camera.recordVideo': resolvesWith({ uri: 'file:///cache/nativue-camera/1.mov' }),
+  'pluginAsync:camera.stopRecording': resolvesWith(null),
   'pluginAsync:location.getPermission': resolvesWith({
     status: 'granted',
     granted: true,
@@ -2364,6 +2393,38 @@ assert.deepEqual(sharedContents, [
   },
 ])
 assert.ok(renderedTexts(shareId).includes('Shared with com.example.mail'))
+
+// @nativue/camera: the view shows once the permission is granted; its props, a scanned code, and a
+// photo taken through the ref, which waits for the view to register.
+const cameraScreenId = await open('explore/camera')
+assert.ok(!renderedViewIds(cameraScreenId).some((id) => viewsById[id].type === 'CameraView'))
+press(pressableContaining('Allow the camera', cameraScreenId))
+await settle()
+const cameraViewId = descendantOfType(cameraScreenId, 'CameraView')
+const cameraProps = () => viewsById[cameraViewId].props
+assert.equal(cameraProps().facing, 'back')
+assert.equal(cameraProps().mode, 'picture')
+assert.equal(cameraProps().zoom, 0)
+assert.deepEqual(cameraProps().barcodeTypes, ['qr', 'ean13'])
+press(pressableContaining('Flip', cameraScreenId))
+press(pressableContaining('Take photo', cameraScreenId))
+await settle()
+assert.equal(cameraProps().facing, 'front')
+assert.equal(takenPictureCameraIds.length, 0) // the view hasn't said it's registered yet
+globalThis.__dispatch(cameraViewId, 'registered')
+globalThis.__dispatch(cameraViewId, 'ready')
+globalThis.__dispatch(cameraViewId, 'barcodescanned', {
+  type: 'qr',
+  data: 'https://nativue.dev',
+  bounds: { x: 10, y: 20, width: 100, height: 100 },
+  cornerPoints: [],
+})
+await settle()
+await settle()
+assert.deepEqual(takenPictureCameraIds, [cameraProps().cameraId])
+assert.ok(renderedTexts(cameraScreenId).includes('Ready'))
+assert.ok(renderedTexts(cameraScreenId).includes('qr: https://nativue.dev'))
+assert.ok(renderedTexts(cameraScreenId).includes('3024×4032'))
 
 // @nativue/webview: the source splits into the native props, events reach the screen, and the methods
 // reach the view by its id.
