@@ -85,6 +85,9 @@ const POSITION = {
 }
 // The commands @nativue/webview sent, as [name, webViewId, script?].
 const webViewCommands = []
+// The options openDateTimePicker sent; it picks PICKED_DATE.
+const dateTimePickerOptions = []
+const PICKED_DATE = new Date(2027, 2, 4, 9, 15)
 // What @nativue/secure-store's native side keeps, by key.
 const secureItems = new Map()
 // The statements @nativue/sqlite sent, as [sql, parameters]: it gets no rows back, and a COUNT gets zeros.
@@ -326,6 +329,10 @@ globalThis.__native = {
   'pluginAsync:webView.evaluate': (callId, webViewId, script) => {
     webViewCommands.push(['evaluate', webViewId, script])
     resolvesWith(JSON.stringify({ value: 'Vue.js' }))(callId)
+  },
+  'pluginAsync:dateTimePicker.open': (callId, options) => {
+    dateTimePickerOptions.push(options)
+    resolvesWith(PICKED_DATE.getTime())(callId)
   },
   'pluginAsync:secureStore.setItem': (callId, key, value) => {
     secureItems.set(key, value)
@@ -2404,6 +2411,27 @@ press(pressableContaining('HTML', webViewScreenId))
 await settle()
 assert.equal(webViewProps().url, null)
 assert.ok(webViewProps().html.includes('window.nativueWebView.postMessage'))
+
+// @nativue/date-time-picker: the model reaches native as milliseconds and its changes come back as a
+// Date; the picker takes the size native measures; openDateTimePicker resolves a Date.
+const pickerScreenId = await open('explore/date-time-picker')
+const birthdayPickerId = descendantOfType(pickerScreenId, 'DateTimePicker')
+const birthdayPicker = viewsById[birthdayPickerId]
+assert.equal(birthdayPicker.props.value, new Date(1990, 4, 17).getTime())
+assert.equal(birthdayPicker.props.mode, 'date')
+assert.equal(birthdayPicker.props.minimumDate, null)
+assert.equal(typeof birthdayPicker.props.maximumDate, 'number')
+globalThis.__dispatch(birthdayPickerId, 'contentsize', { width: 120, height: 34 })
+globalThis.__dispatch(birthdayPickerId, 'change', new Date(1991, 0, 2).getTime())
+await settle()
+assert.deepEqual([birthdayPicker.style.width, birthdayPicker.style.height], [120, 34])
+assert.equal(birthdayPicker.props.value, new Date(1991, 0, 2).getTime())
+assert.ok(renderedTexts(pickerScreenId).includes(new Date(1991, 0, 2).toDateString()))
+press(pressableContaining('Pick a date and time', pickerScreenId))
+await settle()
+await settle()
+assert.equal(dateTimePickerOptions[0].mode, 'datetime')
+assert.ok(renderedTexts(pickerScreenId).includes(`Picked ${PICKED_DATE.toLocaleString()}`))
 
 // @nativue/location: the permission's fields, a position, and a watch whose updates reach only it, until
 // the screen stops it.
