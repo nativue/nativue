@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.0](https://github.com/nativue/nativue/compare/create-nativue-v0.28.0...create-nativue-v0.29.0) (2026-12-11)
+
+
+### Features
+
+* **icons:** update lucide to 1.89.0, and update vue, vite and vue-tsc ([#120](https://github.com/nativue/nativue/issues/120)) ([8e31110](https://github.com/nativue/nativue/commit/8e31110ae7ddbedd56b030f9d2335b075e2995ab))
+
+
+### Bug Fixes
+
+* release builds bundle the app for production themselves ([#87](https://github.com/nativue/nativue/issues/87)) ([a70afe0](https://github.com/nativue/nativue/commit/a70afe0ba483940e8c507cae0f3fcd8e6ec292a1))
+
 ## [0.28.0](https://github.com/nativue/nativue/compare/create-nativue-v0.27.0...create-nativue-v0.28.0) (2026-12-11)
 
 
