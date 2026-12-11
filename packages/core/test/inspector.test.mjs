@@ -17,8 +17,15 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 
 const port = server.address().port
 const address = `localhost:${port}`
-const inspector = createInspector(port, (url, platform) =>
-  url === 'main.bundle.js' ? `var platform = '${platform}'` : null,
+const inspector = createInspector(
+  port,
+  (url, platform) => (url === 'main.bundle.js' ? `var platform = '${platform}'` : null),
+  // As slow as reading a source map.
+  async (text) => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    return text.replace('main.bundle.js:2:1', 'src/app/index.vue:2:1')
+  },
 )
 
 server.on('upgrade', inspector.upgrade)
@@ -73,6 +80,32 @@ device.send(
   }),
 )
 assert.equal((await scriptParsed).params.scriptId, '7')
+
+// An error's stack text reaches DevTools pointing at the app's files, and the messages after it wait.
+const error = {
+  type: 'object',
+  subtype: 'error',
+  description: 'Error: boom\n    at setup (main.bundle.js:2:1)',
+}
+const logged = new Promise((resolve) => {
+  const messages = []
+
+  devtools.on('message', function collect(data) {
+    messages.push(JSON.parse(data.toString()))
+    if (messages.length < 2) return
+
+    devtools.off('message', collect)
+    resolve(messages)
+  })
+})
+device.send(JSON.stringify({ method: 'Runtime.consoleAPICalled', params: { args: [error] } }))
+device.send(JSON.stringify({ method: 'Runtime.executionContextsCleared' }))
+const [consoleAPICalled, contextsCleared] = await logged
+assert.equal(
+  consoleAPICalled.params.args[0].description,
+  'Error: boom\n    at setup (src/app/index.vue:2:1)',
+)
+assert.equal(contextsCleared.method, 'Runtime.executionContextsCleared')
 
 // What Hermes doesn't answer: the bundle's source, and the source map read through IO.read.
 assert.deepEqual(

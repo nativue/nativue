@@ -608,8 +608,11 @@ async function dev() {
     )
   }
 
-  const inspector = createInspector(PORT, (url, platform) =>
-    url === 'main.bundle.js' ? (lastBundlesByPlatform.get(platform) ?? null) : null,
+  const inspector = createInspector(
+    PORT,
+    (url, platform) =>
+      url === 'main.bundle.js' ? (lastBundlesByPlatform.get(platform) ?? null) : null,
+    symbolicate,
   )
   const routes = {
     '/events': handleEvents,
