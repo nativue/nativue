@@ -4,17 +4,26 @@ import {
   computed,
   defineComponent,
   h,
+  mergeProps,
   onBeforeUnmount,
   reactive,
   ref,
   watch,
+  type Component,
   type PropType,
   type SetupContext,
   type SlotsType,
   type VNode,
 } from '@vue/runtime-core'
 import { rowAt, rowOffsets } from './list-window'
-import type { FlatListMethods, LayoutEvent, ScrollEvent, ScrollViewMethods, Style } from './types'
+import type {
+  FlatListMethods,
+  LayoutEvent,
+  ScrollEvent,
+  ScrollViewMethods,
+  SectionListMethods,
+  Style,
+} from './types'
 
 type Listener = ((payload: unknown) => void) | undefined
 
@@ -110,6 +119,11 @@ export interface FlatListProps<Item> {
   itemWidth?: number
   /** The row's key; its index by default. */
   keyExtractor?: (item: Item, index: number) => string | number
+  /**
+   * Rows that stay at the top once scrolled past (section headers), until the next one pushes them
+   * up. Vertical lists only.
+   */
+  stickyIndices?: number[]
   style?: Style
 }
 
@@ -124,7 +138,10 @@ const defaultKey = (_item: unknown, index: number) => index
 
 /** FlatList as the renderer registers it; apps get the generic type below. */
 export const FlatListComponent = defineComponent(
-  <Item>(props: FlatListProps<Item>, { slots, expose }: SetupContext<{}, FlatListSlots<Item>>) => {
+  <Item>(
+    props: FlatListProps<Item>,
+    { slots, expose, attrs }: SetupContext<{}, FlatListSlots<Item>>,
+  ) => {
     const keyOf = (item: Item, index: number) => (props.keyExtractor ?? defaultKey)(item, index)
     const scrollPosition = ref(0)
     const viewportLength = ref(0)
@@ -256,24 +273,71 @@ export const FlatListComponent = defineComponent(
       scrollToIndex({ index, animated }) {
         const row = Math.min(Math.max(index, 0), Math.max(props.data.length - 1, 0))
 
-        scrollToOffset(headerLength.value + (offsets.value[row] ?? 0), animated)
+        scrollToOffset(
+          headerLength.value + (offsets.value[row] ?? 0) - pinnedLengthOver(row),
+          animated,
+        )
       },
     }
 
     expose(methods)
 
+    // The sticky row that would be pinned over this row at the top, so it isn't scrolled under it.
+    function pinnedLengthOver(row: number) {
+      const indices = props.horizontal ? [] : (props.stickyIndices ?? [])
+      const before = indices.filter((index) => index < row)
+      const pinned = before[before.length - 1]
+
+      if (pinned === undefined || indices.includes(row)) return 0
+
+      return offsets.value[pinned + 1] - offsets.value[pinned]
+    }
+
+    // The last sticky row scrolled past, over the list's top, pushed up by the next as it arrives. Its
+    // own component: only it renders again as the list scrolls.
+    const StickyRow = defineComponent(() => () => {
+      const indices = props.stickyIndices ?? []
+      const position = scrollPosition.value
+      const passed = indices.filter((index) => offsets.value[index] < position)
+      const pinned = passed[passed.length - 1]
+
+      if (pinned === undefined || props.horizontal || pinned >= props.data.length) return null
+
+      const next = indices.find((index) => index > pinned)
+      const pinnedLength = offsets.value[pinned + 1] - offsets.value[pinned]
+      const push =
+        next === undefined ? 0 : Math.min(0, offsets.value[next] - position - pinnedLength)
+
+      return h(
+        'View',
+        {
+          style: {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            transform: [{ translateY: push }],
+          },
+        },
+        slots.item?.({ item: props.data[pinned], index: pinned }),
+      )
+    })
+
     return () => {
       const rows = props.data.slice(start.value, end.value).map(renderRow)
-
-      // Other attributes (refreshing, @refresh...) fall through to the ScrollView.
-      return h(
+      // By the prop being set, not its length: the tree keeps its shape (and the ScrollView its
+      // state) as rows come and go.
+      const hasStickyRows = !props.horizontal && props.stickyIndices !== undefined
+      const { class: className, ...scrollViewAttrs } = attrs
+      // Other attributes (refreshing, @refresh...) go to the ScrollView.
+      const list = h(
         'ScrollView',
-        {
+        mergeProps(hasStickyRows ? scrollViewAttrs : attrs, {
           ref: scrollView,
-          style: props.style,
+          style: hasStickyRows ? { flex: 1 } : props.style,
           horizontal: props.horizontal,
           onScroll: handleScroll,
-        },
+        }),
         [
           renderHeader(),
           h('View', { style: windowStyle() }, rows),
@@ -281,10 +345,19 @@ export const FlatListComponent = defineComponent(
           slots.footer?.({}),
         ],
       )
+
+      // Clipped: a pinned row pushed up stays inside the list, not over what's above it.
+      return hasStickyRows
+        ? h('View', { class: className, style: [{ overflow: 'hidden' }, props.style] }, [
+            list,
+            h(StickyRow),
+          ])
+        : list
     }
   },
   {
     name: 'FlatList',
+    inheritAttrs: false,
     // At runtime too: Boolean casting (a bare `horizontal` is true) and what isn't a prop falls through.
     props: {
       data: { type: Array as PropType<unknown[]>, required: true },
@@ -292,6 +365,7 @@ export const FlatListComponent = defineComponent(
       itemHeight: Number,
       itemWidth: Number,
       keyExtractor: Function as PropType<(item: unknown, index: number) => string | number>,
+      stickyIndices: Array as PropType<number[]>,
       style: Object as PropType<Style>,
     },
     slots: Object as FlatListSlots<unknown>,
@@ -306,6 +380,146 @@ export const FlatList = FlatListComponent as unknown as new <Item>(props: FlatLi
   $props: FlatListProps<Item>
   $slots: {
     item: RowSlot<{ item: Item; index: number }>
+    header?: RowSlot<{}>
+    footer?: RowSlot<{}>
+    empty?: RowSlot<{}>
+  }
+}
+
+export interface SectionListSection<Item> {
+  data: Item[]
+  /** Keeps its rows' keys when sections are added or moved; its position otherwise. */
+  key?: string | number
+}
+
+// A FlatList of sections: each one's header, its items and its footer are rows of one list, windowed
+// together. Headers stay at the top while their section scrolls by (`sticky-section-headers`, on by
+// default). Generic: `section` in the slots has the type of `sections`' elements, `item` of their data.
+/** The type of a section's items. */
+type SectionItem<Section> = Section extends { data: (infer Item)[] } ? Item : never
+
+export interface SectionListProps<Section extends SectionListSection<unknown>> {
+  sections: Section[]
+  keyExtractor?: (item: SectionItem<Section>, index: number) => string | number
+  stickySectionHeaders?: boolean
+  style?: Style
+}
+
+/** A row of the flattened list. */
+type SectionRow<Item, Section> =
+  | { type: 'header' | 'footer'; section: Section; sectionIndex: number }
+  | { type: 'item'; item: Item; index: number; section: Section; sectionIndex: number }
+
+/** SectionList as the renderer registers it; apps get the generic type below. */
+export const SectionListComponent = defineComponent(
+  (
+    props: SectionListProps<SectionListSection<unknown>>,
+    { slots, expose, attrs }: SetupContext,
+  ) => {
+    type Row = SectionRow<unknown, SectionListSection<unknown>>
+
+    const rows = computed(() =>
+      props.sections.flatMap((section, sectionIndex): Row[] => [
+        ...(slots['section-header'] ? [{ type: 'header' as const, section, sectionIndex }] : []),
+        ...section.data.map((item, index) => ({
+          type: 'item' as const,
+          item,
+          index,
+          section,
+          sectionIndex,
+        })),
+        ...(slots['section-footer'] ? [{ type: 'footer' as const, section, sectionIndex }] : []),
+      ]),
+    )
+    const stickyIndices = computed(() =>
+      props.stickySectionHeaders
+        ? rows.value.flatMap((row, index) => (row.type === 'header' ? [index] : []))
+        : undefined,
+    )
+
+    function keyOf(row: Row) {
+      const section = row.section.key ?? row.sectionIndex
+
+      if (row.type !== 'item') return `${row.type}-${section}`
+
+      return `item-${section}-${props.keyExtractor?.(row.item, row.index) ?? row.index}`
+    }
+
+    function renderRow({ item: row }: { item: Row }) {
+      if (row.type !== 'item') {
+        const slot = row.type === 'header' ? slots['section-header'] : slots['section-footer']
+
+        return slot?.({ section: row.section })
+      }
+
+      return slots.item?.({ item: row.item, index: row.index, section: row.section })
+    }
+
+    const list = shallowRef<FlatListMethods | null>(null)
+    const methods: SectionListMethods = {
+      scrollTo: (options) => list.value?.scrollTo(options),
+
+      scrollToEnd: (options) => list.value?.scrollToEnd(options),
+
+      // To that item, or without one, to the section's start: its header, or its first item.
+      scrollToLocation({ sectionIndex, itemIndex, animated }) {
+        const index = rows.value.findIndex(
+          (row) =>
+            row.sectionIndex === sectionIndex &&
+            (itemIndex === undefined
+              ? row.type !== 'footer'
+              : row.type === 'item' && row.index === itemIndex),
+        )
+
+        if (index >= 0) list.value?.scrollToIndex({ index, animated })
+      },
+    }
+
+    expose(methods)
+
+    return () =>
+      h(
+        // Generic: h can't infer its props.
+        FlatListComponent as Component,
+        mergeProps(attrs, {
+          ref: list,
+          data: rows.value,
+          keyExtractor: keyOf,
+          stickyIndices: stickyIndices.value,
+          style: props.style,
+        }),
+        {
+          item: renderRow,
+          header: slots.header,
+          footer: slots.footer,
+          empty: slots.empty,
+        },
+      )
+  },
+  {
+    name: 'SectionList',
+    inheritAttrs: false,
+    props: {
+      sections: { type: Array as PropType<SectionListSection<unknown>[]>, required: true },
+      keyExtractor: Function as PropType<(item: unknown, index: number) => string | number>,
+      stickySectionHeaders: { type: Boolean, default: true },
+      style: Object as PropType<Style>,
+    },
+  },
+)
+
+// Typed like FlatList: a generic constructor, so templates infer Section from `sections`, and the
+// items' type from its data.
+export const SectionList = SectionListComponent as unknown as new <
+  Section extends SectionListSection<unknown>,
+>(
+  props: SectionListProps<Section>,
+) => {
+  $props: SectionListProps<Section>
+  $slots: {
+    item: RowSlot<{ item: SectionItem<Section>; index: number; section: Section }>
+    'section-header'?: RowSlot<{ section: Section }>
+    'section-footer'?: RowSlot<{ section: Section }>
     header?: RowSlot<{}>
     footer?: RowSlot<{}>
     empty?: RowSlot<{}>

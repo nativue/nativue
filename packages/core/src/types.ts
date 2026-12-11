@@ -148,6 +148,12 @@ export interface FlatListMethods extends ScrollViewMethods {
   scrollToIndex(options: { index: number; animated?: boolean }): void
 }
 
+/** A <SectionList>'s template ref: a ScrollView's, and its sections' items. */
+export interface SectionListMethods extends ScrollViewMethods {
+  /** Brings the item to the top; without itemIndex, the section's header. */
+  scrollToLocation(options: { sectionIndex: number; itemIndex?: number; animated?: boolean }): void
+}
+
 export interface LayoutAnimationConfig {
   type: 'easeInEaseOut' | 'linear' | 'spring'
   duration: number

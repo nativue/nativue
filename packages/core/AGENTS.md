@@ -17,7 +17,7 @@ doesn't work. Full docs: https://github.com/nativue/nativue/tree/main/docs
 ## Components
 
 Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`, `Button`, `TextInput`,
-`Switch`, `ScrollView`, `FlatList`, `Swipeable`, `Modal`, `ActivityIndicator`, `SafeAreaView`,
+`Switch`, `ScrollView`, `FlatList`, `SectionList`, `Swipeable`, `Modal`, `ActivityIndicator`, `SafeAreaView`,
 `KeyboardAvoidingView`, `StatusBar`.
 
 - Charts and drawings: `<svg>` as on the web, with `@nativue/svg` installed (`@nativue/icons` brings
@@ -47,6 +47,9 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   `<template #item="{ item }">` slot, not `v-for` in a `ScrollView`.
   A ref (`ScrollViewMethods`) scrolls from code: `scrollTo({ y: 0 })`, `scrollToEnd()`; a `FlatList`'s
   (`FlatListMethods`) also `scrollToIndex({ index })`.
+- Grouped lists: `<SectionList :sections="[{ title, data: [...] }]">` with `#section-header="{ section }"` and
+  `#item="{ item, section }"` slots; headers stay on top while their section scrolls; a ref
+  (`SectionListMethods`) has `scrollToLocation({ sectionIndex, itemIndex? })`.
 
 ## Styling
 

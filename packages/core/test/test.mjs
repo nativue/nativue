@@ -1936,6 +1936,38 @@ while (listWindow().children.length > 0) {
 }
 assert.ok(listTexts().includes('Nothing here. Pull to bring the items back.')) // #empty slot
 
+// ---------- SectionList: sections, sticky headers, scrollToLocation ----------
+
+const sectionsId = await open('explore/sections')
+const sectionsViewId = descendantOfType(sectionsId, 'ScrollView')
+const stickyHeader = () =>
+  renderedViewIds(sectionsId).find((id) => {
+    const view = viewsById[id]
+
+    return view.type === 'View' && view.style.position === 'absolute' && view.style.top === 0
+  })
+
+// Each section's header, its rows and the list's footer; nothing pinned before scrolling.
+assert.ok(renderedTexts(sectionsId).includes('A'))
+assert.ok(renderedTexts(sectionsId).includes('Ada'))
+assert.ok(renderedTexts(sectionsId).includes('42 contacts'))
+assert.equal(stickyHeader(), undefined)
+
+// Past A's header (rows are 50 points until measured), A's copy stays on top; B's, 5 rows down,
+// pushes it up as it arrives.
+globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 120, width: 358, height: 600 })
+await settle()
+assert.deepEqual(renderedTexts(stickyHeader()), ['A'])
+assert.deepEqual(viewsById[stickyHeader()].style.transform, [{ translateY: 0 }])
+globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 220, width: 358, height: 600 })
+await settle()
+assert.deepEqual(viewsById[stickyHeader()].style.transform, [{ translateY: -20 }])
+
+// The letters scroll to their section: B's header is the 6th row.
+press(pressableContaining('B', sectionsId))
+await settle()
+assert.deepEqual(scrollCalls.at(-1)?.slice(0, 4), ['scrollTo', sectionsViewId, null, 250])
+
 // ---------- Colors ----------
 
 assert.equal(processColor('red'), 0xff0000ff)
