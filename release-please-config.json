@@ -27,6 +27,9 @@
     "packages/crypto": {
       "component": "crypto"
     },
+    "packages/date-time-picker": {
+      "component": "date-time-picker"
+    },
     "packages/device": {
       "component": "device"
     },

@@ -16,6 +16,7 @@
     "@nativue/clipboard": "*",
     "@nativue/core": "*",
     "@nativue/crypto": "*",
+    "@nativue/date-time-picker": "*",
     "@nativue/device": "*",
     "@nativue/file-system": "*",
     "@nativue/haptics": "*",

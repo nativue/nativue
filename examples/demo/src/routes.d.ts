@@ -24,6 +24,7 @@ declare module '@nativue/core/router' {
     '/explore/components': {}
     '/explore/console': {}
     '/explore/data': {}
+    '/explore/date-time-picker': {}
     '/explore/device': {}
     '/explore/edit-note': {}
     '/explore/errors': {}

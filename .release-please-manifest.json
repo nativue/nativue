@@ -6,6 +6,7 @@
   "packages/core": "0.27.0",
   "packages/create-nativue": "0.27.0",
   "packages/crypto": "0.1.0",
+  "packages/date-time-picker": "0.0.0",
   "packages/device": "0.1.0",
   "packages/file-system": "0.1.0",
   "packages/haptics": "0.3.0",

@@ -208,6 +208,9 @@ with `navigate`. `npx nativue reload` reloads the app. With both apps connected,
   `@nativue/secure-store` (secrets: `SecureStore.setItem(key, value)`, `getItem`, `deleteItem`),
   `@nativue/file-system` (`FileSystem.readText`/`writeText`/`download`/`upload` with `file://` URIs from
   `Paths.document` and `Paths.cache`),
+  `@nativue/date-time-picker` (`<DateTimePicker v-model="date" mode="date|time|datetime" :minimum-date :maximum-date>`,
+  sized by itself, `display="compact|inline|spinner"` on iOS, a field opening the system's dialogs on Android;
+  `await openDateTimePicker({ value, mode })` gives a `Date`, or `null` when canceled),
   `@nativue/device` (`Device.appVersion`, `buildNumber`, `applicationId`, `manufacturer`, `model`, `isEmulator`),
   `@nativue/localization` (`Localization.get()`: `{ locales: [{ languageTag, languageCode, regionCode }], region, timeZone, uses24HourClock }`),
   `@nativue/crypto` (`Crypto.randomUUID()`, or `{ version: 7 }` for time-ordered database keys; `Crypto.sha256(text)` as hex; both sync),

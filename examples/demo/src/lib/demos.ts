@@ -8,6 +8,7 @@ import {
   BlendIcon,
   BlocksIcon,
   BugIcon,
+  CalendarClockIcon,
   ChartSplineIcon,
   ClipboardCopyIcon,
   CompassIcon,
@@ -191,6 +192,13 @@ export const demoSections: DemoSection[] = [
         subtitle: 'Copy text, with native code: @nativue/clipboard',
         icon: ClipboardCopyIcon,
         tint: colors.purple,
+      },
+      {
+        href: '/explore/date-time-picker',
+        title: 'Date and time picker',
+        subtitle: "The system's pickers and dialogs: @nativue/date-time-picker",
+        icon: CalendarClockIcon,
+        tint: colors.red,
       },
       {
         href: '/explore/device',
