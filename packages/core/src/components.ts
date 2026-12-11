@@ -36,7 +36,7 @@ import type {
 type Listener = ((payload: unknown) => void) | undefined
 
 const MINIMUM_PRESSED_TIME = 130 // ms
-// Past any list's length: a sticky row's curve follows the list this far before clamping.
+// Past any list's length: the last sticky row stays pinned this far down.
 const FAR_AWAY = 1000000
 
 // Vue's template compiler normalizes `:style`, so it can't be a function of the pressed state: the pressed
@@ -364,27 +364,18 @@ export const FlatListComponent = defineComponent(
       )
     }
 
-    // Where a sticky row's copy is drawn for each scroll offset: over the row in the list until it
-    // reaches the top, then pinned there until the next sticky row pushes it up.
+    // Where a sticky row's copy sits in the content for each scroll offset: on the row until the row
+    // reaches the top, then with the top until the next sticky row pushes it up.
     function stickyCurve(slot: number, row: number, paddingTop: number) {
       const next = props.stickyIndices?.find((index) => index > row)
       const top = paddingTop + headerLength.value + offsets.value[row]
       const length = offsets.value[row + 1] - offsets.value[row]
-      const pushedOutAt =
-        next === undefined ? undefined : paddingTop + headerLength.value + offsets.value[next]
-      const inputRange = [top - FAR_AWAY, top]
-      const outputRange = [FAR_AWAY, 0]
-
-      if (pushedOutAt !== undefined && pushedOutAt > top) {
-        if (pushedOutAt - length > top) {
-          inputRange.push(pushedOutAt - length)
-          outputRange.push(0)
-        }
-
-        inputRange.push(pushedOutAt)
-        outputRange.push(Math.max(top - pushedOutAt, -length))
-      }
-
+      const pushedAt =
+        next === undefined
+          ? top + FAR_AWAY
+          : Math.max(top, paddingTop + headerLength.value + offsets.value[next] - length)
+      const inputRange = [top, Math.max(pushedAt, top + 1)]
+      const outputRange = [top, pushedAt]
       const ranges = `${inputRange}|${outputRange}`
       const curve = curves[slot]
       const curveRanges = { inputRange, outputRange, extrapolate: 'clamp' as const }
@@ -403,7 +394,8 @@ export const FlatListComponent = defineComponent(
       return curves[slot].node
     }
 
-    // Their own component: it renders again when the copied rows change, not on every scroll.
+    // Inside the ScrollView, after the rows: over them, and under its scroll indicators. Their own
+    // component: it renders again when the copied rows change, not on every scroll.
     const StickyRows = defineComponent(() => () => {
       const padding = paddingOf(props.style)
 
@@ -428,23 +420,15 @@ export const FlatListComponent = defineComponent(
 
     return () => {
       const rows = props.data.slice(start.value, end.value).map(renderRow)
-      // By the prop being set, not its length: the tree keeps its shape (and the ScrollView its
-      // state) as rows come and go.
       const hasStickyRows = !props.horizontal && props.stickyIndices !== undefined
-      // The frame takes `class`; the app's @scroll is part of the sticky rows' own.
-      const scrollViewAttrs = { ...attrs }
 
-      delete scrollViewAttrs.class
-      delete scrollViewAttrs.onScroll
-
-      const [outerStyle, paddingStyle] = splitListStyle(props.style)
-
-      // Other attributes (refreshing, @refresh...) go to the ScrollView.
-      const list = h(
+      // Other attributes (refreshing, @refresh...) go to the ScrollView. The app's @scroll is part of
+      // the sticky rows' own.
+      return h(
         'ScrollView',
-        mergeProps(hasStickyRows ? scrollViewAttrs : attrs, {
+        mergeProps(hasStickyRows ? { ...attrs, onScroll: undefined } : attrs, {
           ref: scrollView,
-          style: hasStickyRows ? [{ flexGrow: 1, flexShrink: 1 }, paddingStyle] : props.style,
+          style: props.style,
           horizontal: props.horizontal,
           onScroll: hasStickyRows ? scrollEvent(attrs.onScroll) : handleScroll,
         }),
@@ -453,16 +437,9 @@ export const FlatListComponent = defineComponent(
           h('View', { style: windowStyle() }, rows),
           props.data.length === 0 ? slots.empty?.({}) : null,
           slots.footer?.({}),
+          hasStickyRows ? h(StickyRows) : null,
         ],
       )
-
-      // Clipped: a pinned row pushed up stays inside the list, not over what's above it.
-      return hasStickyRows
-        ? h('View', { class: attrs.class, style: [{ overflow: 'hidden' }, outerStyle] }, [
-            list,
-            h(StickyRows),
-          ])
-        : list
     }
   },
   {
@@ -639,18 +616,6 @@ export const SectionList = SectionListComponent as unknown as new <
     footer?: RowSlot<{}>
     empty?: RowSlot<{}>
   }
-}
-
-// A sticky list's padding goes to its ScrollView, so it scrolls with the rows as without sticky
-// rows; the rest of its style to the frame around it, which holds the copies too.
-function splitListStyle(style: Style | undefined): [Style, Style] {
-  const entries = Object.entries(style ?? {})
-  const isPadding = ([key]: [string, unknown]) => key.startsWith('padding')
-
-  return [
-    Object.fromEntries(entries.filter((entry) => !isPadding(entry))),
-    Object.fromEntries(entries.filter(isPadding)),
-  ]
 }
 
 function paddingOf(style: Style | undefined) {

@@ -18,6 +18,16 @@ final class VueScrollView: UIScrollView {
         setContentOffset(offset, animated: animated)
     }
 
+    /// The scroll indicators are subviews too: keep them over views added after them, like a list's
+    /// sticky rows.
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+
+        for indicator in subviews where String(describing: type(of: indicator)).contains("ScrollIndicator") {
+            bringSubviewToFront(indicator)
+        }
+    }
+
     /// To the bottom, or to the right end of a horizontal one.
     func scrollToEnd(animated: Bool) {
         // A horizontal one bounces sideways (setScrollDirection).

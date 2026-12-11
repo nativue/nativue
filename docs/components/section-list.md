@@ -56,8 +56,6 @@ and `@refresh` add pull to refresh.
 A sticky header is drawn over the list: give it a background, or the rows show through.
 It pins at the top of the list's own frame: place the list below the navigation bar, not under it with
 `content-inset-adjustment-behavior`.
-Its `style`'s padding scrolls with the rows; give padding there, not in a `class`, which sizes the
-frame around the list.
 
 ## Scrolling from code
 
