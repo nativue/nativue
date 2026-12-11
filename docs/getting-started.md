@@ -138,11 +138,13 @@ Development builds run a JavaScript debugger that Chrome's DevTools (or Edge's, 
 breakpoints in your `.vue` and `.ts` files, stepping, the scope, and a console that runs code in the app
 and shows its `console.log`s as objects to expand.
 
-1. Open `chrome://inspect` and, once, add `localhost:40836` under "Discover network targets" →
-   Configure.
-2. With the dev server running and the app open, it shows as "Demo (iOS)" or "Demo (Android)" under
-   Remote Target: click **inspect**.
-3. In Sources, `Cmd+P` finds a file of `src`. Click a line number for a breakpoint.
+1. With the app open, press `j` in the dev server: on macOS, DevTools opens on it in Chrome (or Brave,
+   Edge, Arc, Chromium, Vivaldi), one window per app. It also prints the address, to paste into
+   Chrome elsewhere.
+2. In Sources, `Cmd+P` finds a file of `src`. Click a line number for a breakpoint.
+
+Or from the browser: open `chrome://inspect`, add `localhost:40836` under "Discover network targets"
+→ Configure (once), then click **inspect** under the app's name.
 
 Stepping skips nativue's and Vue's code, and the call stack hides it. A DevTools left open reconnects
 after a reload, with its breakpoints.

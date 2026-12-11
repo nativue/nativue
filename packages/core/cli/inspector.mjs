@@ -226,11 +226,27 @@ export function createInspector(port, scriptSource) {
         description: 'nativue app',
         type: 'node',
         webSocketDebuggerUrl: `ws://${webSocketAddress}`,
-        devtoolsFrontendUrl: `devtools://devtools/bundled/js_app.html?experiments=true&v8only=true&ws=${webSocketAddress}`,
+        devtoolsFrontendUrl: devToolsURL(webSocketAddress),
       }
     })
 
     sendJSON(response, targets)
+  }
+
+  /**
+   * DevTools' address for each connected app, by name, and whether one is attached already: what the
+   * dev server's `j` opens.
+   */
+  function devToolsURLs() {
+    return [...devicesById].map(([id, device]) => [
+      device.name,
+      devToolsURL(`127.0.0.1:${port}/inspector/debug?device=${id}`),
+      device.debuggerSocket !== null,
+    ])
+  }
+
+  function devToolsURL(webSocketAddress) {
+    return `devtools://devtools/bundled/js_app.html?experiments=true&v8only=true&ws=${encodeURIComponent(webSocketAddress)}`
   }
 
   function handleVersion(_request, response) {
@@ -249,5 +265,5 @@ export function createInspector(port, scriptSource) {
     response.end(body)
   }
 
-  return { upgrade, handleList, handleVersion }
+  return { upgrade, handleList, handleVersion, devToolsURLs }
 }

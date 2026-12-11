@@ -28,7 +28,8 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, watch } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { relative, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters, styleText } from 'node:util'
 import { APP_COMMANDS, runAppCommand } from './app-commands.mjs'
@@ -652,6 +653,7 @@ async function dev() {
         if (key === 'r') reloadApps()
         if (key === 'i') openApp('ios')
         if (key === 'a') openApp('android')
+        if (key === 'j') openDevTools(inspector.devToolsURLs())
       }
     })
   }
@@ -762,6 +764,7 @@ const DEV_SHORTCUTS = [
   ['i', 'build and open the iOS app on a simulator', 'ios'],
   ['a', 'build and open the Android app on an emulator', 'android'],
   ['r', 'reload the apps'],
+  ['j', 'open the debugger (Chrome DevTools)'],
   ['ctrl+c', 'stop'],
 ]
 
@@ -783,6 +786,43 @@ function printDevServerHeader(takesKeys) {
   }
 
   console.log()
+}
+
+// Browsers whose DevTools attach to Hermes, the first one installed opens; elsewhere, the address shows.
+// ponytail: macOS only; Linux and Windows print the address to paste into Chrome.
+const DEVTOOLS_BROWSERS = [
+  'Google Chrome',
+  'Brave Browser',
+  'Microsoft Edge',
+  'Arc',
+  'Chromium',
+  'Vivaldi',
+]
+
+/**
+ * One DevTools window per connected app, each [name, url, isAttached], but for those that have one
+ * open: a second would take the first's place. The address also shows, to paste if no window opens.
+ */
+function openDevTools(devToolsURLs) {
+  if (devToolsURLs.length === 0) return console.log('No app is connected: open it, then press j.')
+
+  const applicationFolders = ['/Applications', join(homedir(), 'Applications')]
+  const browser =
+    process.platform === 'darwin' &&
+    DEVTOOLS_BROWSERS.find((name) =>
+      applicationFolders.some((folder) => existsSync(join(folder, `${name}.app`))),
+    )
+
+  for (const [name, url, isAttached] of devToolsURLs) {
+    if (isAttached) {
+      console.log(`${name}: DevTools is open already`)
+      continue
+    }
+    if (browser) spawn('open', ['-a', browser, url], { stdio: 'ignore' })
+    console.log(
+      `${name}: ${browser ? `opening DevTools in ${browser}; or paste` : 'paste'} ${url} in Chrome`,
+    )
+  }
 }
 
 // The builds `i` and `a` started, by platform: stopped with the dev server.
