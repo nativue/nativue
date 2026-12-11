@@ -10,7 +10,7 @@ const WINDOW = { width: 390, height: 844 }
 const viewsById = { 0: { type: 'root', children: [], props: {}, style: {} } }
 let keyboardDismissCount = 0
 const layoutAnimations = []
-const animated = { nodes: {}, started: [], stopped: [], styles: {}, events: {} }
+const animated = { nodes: {}, started: [], stopped: [], styles: {}, events: {}, dropped: [] }
 const storage = new Map()
 const fetchRequests = []
 const abortedFetchIds = []
@@ -408,6 +408,7 @@ globalThis.__native = {
   configureNextLayoutAnimation: (config) => layoutAnimations.push(config),
 
   createAnimatedNode: (id, config) => (animated.nodes[id] = config),
+  dropAnimatedNode: (id) => animated.dropped.push(id),
   setAnimatedValue: (id, value) => (animated.nodes[id].value = value),
   startAnimation: (animationId, nodeId, config) => animated.started.push({ nodeId, ...config }),
   stopAnimation: (nodeId) => animated.stopped.push(nodeId),
@@ -1954,7 +1955,7 @@ const translationAt = (viewId, y) => {
   const segment = Math.max(inputRange.findIndex((input) => input >= clamped) - 1, 0)
   const progress = (clamped - inputRange[segment]) / (inputRange[segment + 1] - inputRange[segment])
 
-  assert.equal(curve.parent, animated.events[sectionsViewId].scroll.y)
+  assert.equal(curve.parent, animated.events[sectionsViewId].scroll.visibleTop)
 
   return outputRange[segment] + progress * (outputRange[segment + 1] - outputRange[segment])
 }

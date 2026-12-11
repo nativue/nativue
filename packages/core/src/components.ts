@@ -6,6 +6,7 @@ import {
   h,
   mergeProps,
   onBeforeUnmount,
+  onBeforeUpdate,
   reactive,
   ref,
   watch,
@@ -18,6 +19,7 @@ import {
 import {
   Animated,
   animatedEventValues,
+  dropAnimatedNodes,
   isAnimatedEvent,
   reinterpolate,
   type AnimatedEvent,
@@ -324,12 +326,20 @@ export const FlatListComponent = defineComponent(
     })
 
     // The scroll offset, followed natively by the copies: moved from JS, they'd trail the list by a
-    // frame or more. The app's own, when its Animated.event on @scroll maps `y`.
+    // frame or more. The app's own, when its Animated.event on @scroll maps `visibleTop`.
     let ownScrollOffset: Animated.Value | undefined
     let scrollOffset: Animated.Value | undefined
     let stickyScroll: { appHandler: unknown; event: AnimatedEvent<ScrollEvent> } | undefined
     // A few, reused as copies come and go; each one's ranges change in place as rows are measured.
-    let curves: { node: AnimatedNode; ranges: string }[] = []
+    type CurveRanges = { inputRange: number[]; outputRange: number[]; extrapolate: 'clamp' }
+    const curves: { node: AnimatedNode; ranges: CurveRanges; key: string }[] = []
+
+    onBeforeUnmount(() =>
+      dropAnimatedNodes([
+        ...curves.map((curve) => curve.node),
+        ...(ownScrollOffset ? [ownScrollOffset] : []),
+      ]),
+    )
 
     function scrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
       if (!stickyScroll || stickyScroll.appHandler !== appHandler) {
@@ -341,15 +351,17 @@ export const FlatListComponent = defineComponent(
 
     function mappedScrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
       const appValues = isAnimatedEvent(appHandler) ? animatedEventValues(appHandler) : {}
-      const offset = appValues.y ?? (ownScrollOffset ??= new Animated.Value(0))
+      const offset = appValues.visibleTop ?? (ownScrollOffset ??= new Animated.Value(0))
 
+      // The copies' curves follow the new value; their views stay bound to them.
       if (offset !== scrollOffset) {
+        for (const curve of curves) reinterpolate(curve.node, offset, curve.ranges)
+
         scrollOffset = offset
-        curves = []
       }
 
       return Animated.event<ScrollEvent>(
-        { ...appValues, y: offset },
+        { ...appValues, visibleTop: offset },
         {
           listener(event) {
             handleScroll(event)
@@ -376,20 +388,20 @@ export const FlatListComponent = defineComponent(
           : Math.max(top, paddingTop + headerLength.value + offsets.value[next] - length)
       const inputRange = [top, Math.max(pushedAt, top + 1)]
       const outputRange = [top, pushedAt]
-      const ranges = `${inputRange}|${outputRange}`
+      const key = `${inputRange}|${outputRange}`
       const curve = curves[slot]
-      const curveRanges = { inputRange, outputRange, extrapolate: 'clamp' as const }
+      const ranges: CurveRanges = { inputRange, outputRange, extrapolate: 'clamp' }
 
-      if (curve?.ranges === ranges) return curve.node
+      if (curve?.key === key) return curve.node
 
       if (curve) {
-        reinterpolate(curve.node, scrollOffset!, curveRanges)
-        curve.ranges = ranges
+        reinterpolate(curve.node, scrollOffset!, ranges)
+        Object.assign(curve, { ranges, key })
 
         return curve.node
       }
 
-      curves[slot] = { node: scrollOffset!.interpolate(curveRanges), ranges }
+      curves[slot] = { node: scrollOffset!.interpolate(ranges), ranges, key }
 
       return curves[slot].node
     }
@@ -505,9 +517,19 @@ export const SectionListComponent = defineComponent(
   ) => {
     type Row = SectionRow<unknown, SectionListSection<unknown>>
 
+    // Slots aren't reactive: read again before each render, for one added or removed with v-if.
+    const hasSlot = reactive({ header: false, footer: false })
+    const readSlots = () => {
+      hasSlot.header = slots['section-header'] !== undefined
+      hasSlot.footer = slots['section-footer'] !== undefined
+    }
+
+    readSlots()
+    onBeforeUpdate(readSlots)
+
     const rows = computed(() =>
       props.sections.flatMap((section, sectionIndex): Row[] => [
-        ...(slots['section-header'] ? [{ type: 'header' as const, section, sectionIndex }] : []),
+        ...(hasSlot.header ? [{ type: 'header' as const, section, sectionIndex }] : []),
         ...section.data.map((item, index) => ({
           type: 'item' as const,
           item,
@@ -515,7 +537,7 @@ export const SectionListComponent = defineComponent(
           section,
           sectionIndex,
         })),
-        ...(slots['section-footer'] ? [{ type: 'footer' as const, section, sectionIndex }] : []),
+        ...(hasSlot.footer ? [{ type: 'footer' as const, section, sectionIndex }] : []),
       ]),
     )
     const stickyIndices = computed(() =>

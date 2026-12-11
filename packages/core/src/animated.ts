@@ -71,6 +71,11 @@ function interpolationConfig(
   }
 }
 
+/** Frees nodes no view or event will use again. */
+export function dropAnimatedNodes(nodes: AnimatedNode[]) {
+  for (const node of nodes) native.dropAnimatedNode(node.id)
+}
+
 /** Gives an interpolation of `parent` new ranges in place: views bound to it follow them. */
 export function reinterpolate(
   node: AnimatedNode,

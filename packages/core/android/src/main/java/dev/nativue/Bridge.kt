@@ -600,6 +600,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
             val id = int(arguments[0])
             enqueue { animatedGraph.createNode(id, arguments[1] as Map<*, *>) }
         },
+        "dropAnimatedNode" to { arguments ->
+            val id = int(arguments[0])
+            enqueue { animatedGraph.dropNode(id) }
+        },
         "setAnimatedValue" to { arguments ->
             val id = int(arguments[0])
             val value = (arguments[1] as Number).toDouble()
@@ -1249,10 +1253,10 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         }
 
         val xNodeId = (mapping["x"] as? Number)?.toInt()
-        val yNodeId = (mapping["y"] as? Number)?.toInt()
+        val yNodeIds = listOf("y", "visibleTop").mapNotNull { (mapping[it] as? Number)?.toInt() }
         scrollView.onOffsetChange = { x, y ->
             xNodeId?.let { animatedGraph.setValue(x / density.toDouble(), it) }
-            yNodeId?.let { animatedGraph.setValue(y / density.toDouble(), it) }
+            yNodeIds.forEach { animatedGraph.setValue(y / density.toDouble(), it) }
         }
     }
 
@@ -1274,6 +1278,7 @@ class Bridge(private val activity: ComponentActivity, private val rootView: Root
         val payload = mapOf(
             "x" to x / density,
             "y" to y / density,
+            "visibleTop" to y / density,
             "width" to node.view.width / density,
             "height" to node.view.height / density,
         )

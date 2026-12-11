@@ -101,6 +101,8 @@ export interface LayoutEvent {
 export interface ScrollEvent {
   x: number
   y: number
+  /** The content's y at the top of what shows, below bars that inset it (iOS); `y` on Android. */
+  visibleTop: number
   width: number
   height: number
 }
@@ -209,6 +211,7 @@ export interface NativeModule {
   configureNextLayoutAnimation(config: LayoutAnimationConfig): void
 
   createAnimatedNode(id: number, config: object): void
+  dropAnimatedNode(id: number): void
   setAnimatedValue(id: number, value: number): void
   startAnimation(animationId: number, nodeId: number, config: object): void
   stopAnimation(nodeId: number): void

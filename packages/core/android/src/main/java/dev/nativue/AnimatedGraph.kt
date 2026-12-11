@@ -63,8 +63,16 @@ class AnimatedGraph {
         updateBoundViews() // an interpolation given new ranges moves the views bound to it
     }
 
-    /** From JS, a scroll or a gesture: wins over a running animation. */
+    fun dropNode(id: Int) {
+        stopAnimation(id)
+        nodesById.remove(id)
+    }
+
+    /** From JS, a scroll or a gesture: wins over a running animation. A dropped node stays dropped,
+     * though a scroll view outliving its list still reports. */
     fun setValue(value: Double, nodeId: Int) {
+        if (nodeId !in nodesById) return
+
         stopAnimation(nodeId)
         nodesById[nodeId] = Node.Value(value)
         updateBoundViews()
@@ -141,6 +149,10 @@ class AnimatedGraph {
                 iterator.remove()
                 continue
             }
+
+            // A view still on screen (a screen animating away) whose nodes were dropped stays as it is.
+            val nodeIds = listOf(binding.opacityNodeId) + binding.transformSteps.orEmpty().map { it.nodeId }
+            if (nodeIds.any { it != null && it !in nodesById }) continue
 
             binding.opacityNodeId?.let { view.alpha = value(it).toFloat() }
             binding.transformSteps?.let { steps ->

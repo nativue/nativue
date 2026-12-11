@@ -53,9 +53,8 @@ and `@refresh` add pull to refresh.
 | `#footer`         |                            | below the whole list                        |
 | `#empty`          |                            | instead of the rows, when there are no rows |
 
-A sticky header is drawn over the list: give it a background, or the rows show through.
-It pins at the top of the list's own frame: place the list below the navigation bar, not under it with
-`content-inset-adjustment-behavior`.
+A sticky header is drawn over the list: give it a background, or the rows show through. Under a
+navigation bar (`content-inset-adjustment-behavior`), it pins below the bar.
 
 ## Scrolling from code
 
