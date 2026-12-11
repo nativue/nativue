@@ -1940,28 +1940,48 @@ assert.ok(listTexts().includes('Nothing here. Pull to bring the items back.')) /
 
 const sectionsId = await open('explore/sections')
 const sectionsViewId = descendantOfType(sectionsId, 'ScrollView')
-const stickyHeader = () =>
-  renderedViewIds(sectionsId).find((id) => {
+const stickyCopies = () =>
+  renderedViewIds(sectionsId).filter((id) => {
     const view = viewsById[id]
 
     return view.type === 'View' && view.style.position === 'absolute' && view.style.top === 0
   })
+// A sticky copy's offset at scroll position y, from its curve, as native follows it.
+const translationAt = (viewId, y) => {
+  const curve = animated.nodes[animated.styles[viewId].transform[0].node]
+  const { inputRange, outputRange } = curve
+  const clamped = Math.min(Math.max(y, inputRange[0]), inputRange.at(-1))
+  const segment = Math.max(inputRange.findIndex((input) => input >= clamped) - 1, 0)
+  const progress = (clamped - inputRange[segment]) / (inputRange[segment + 1] - inputRange[segment])
 
-// Each section's header, its rows and the list's footer; nothing pinned before scrolling.
+  assert.equal(curve.parent, animated.events[sectionsViewId].scroll.y)
+
+  return outputRange[segment] + progress * (outputRange[segment + 1] - outputRange[segment])
+}
+
+// Each section's header, its rows and the list's footer.
 assert.ok(renderedTexts(sectionsId).includes('A'))
 assert.ok(renderedTexts(sectionsId).includes('Ada'))
 assert.ok(renderedTexts(sectionsId).includes('42 contacts'))
-assert.equal(stickyHeader(), undefined)
 
-// Past A's header (rows are 50 points until measured), A's copy stays on top; B's, 5 rows down,
-// pushes it up as it arrives.
-globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 120, width: 358, height: 600 })
+// Copies of A's header and of B's (5 rows down; rows are 50 points until measured) over the list,
+// natively at their places in it, then A's pinned at the top until B's arrives and pushes it up.
+const [copyOfA, copyOfB] = stickyCopies()
+assert.deepEqual(renderedTexts(copyOfA), ['A'])
+assert.deepEqual(renderedTexts(copyOfB), ['B'])
+assert.equal(translationAt(copyOfA, -30), 30)
+assert.equal(translationAt(copyOfA, 120), 0)
+assert.equal(translationAt(copyOfA, 220), -20)
+assert.equal(translationAt(copyOfB, 0), 250)
+assert.equal(translationAt(copyOfB, 220), 30)
+assert.equal(translationAt(copyOfB, 300), 0)
+
+// Far down, the pinned header's copy stays though its row has left the rendered window.
+globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 1500, width: 358, height: 600 })
 await settle()
-assert.deepEqual(renderedTexts(stickyHeader()), ['A'])
-assert.deepEqual(viewsById[stickyHeader()].style.transform, [{ translateY: 0 }])
-globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 220, width: 358, height: 600 })
-await settle()
-assert.deepEqual(viewsById[stickyHeader()].style.transform, [{ translateY: -20 }])
+const [pinnedCopy] = stickyCopies()
+assert.equal(translationAt(pinnedCopy, 1500), 0)
+assert.deepEqual(viewsById[pinnedCopy].props.accessibility, { hidden: true })
 
 // The letters scroll to their section: B's header is the 6th row.
 press(pressableContaining('B', sectionsId))

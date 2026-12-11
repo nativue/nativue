@@ -52,6 +52,34 @@ function numericValue(value: number | string): number {
   return value.endsWith('deg') ? (number * Math.PI) / 180 : number
 }
 
+interface InterpolationRanges {
+  inputRange: number[]
+  outputRange: (number | string)[]
+  extrapolate?: 'extend' | 'clamp'
+}
+
+function interpolationConfig(
+  parent: AnimatedNode,
+  { inputRange, outputRange, extrapolate = 'extend' }: InterpolationRanges,
+) {
+  return {
+    type: 'interpolation',
+    parent: parent.id,
+    inputRange,
+    outputRange: outputRange.map(numericValue),
+    extrapolate,
+  }
+}
+
+/** Gives an interpolation of `parent` new ranges in place: views bound to it follow them. */
+export function reinterpolate(
+  node: AnimatedNode,
+  parent: AnimatedNode,
+  ranges: InterpolationRanges,
+) {
+  native.createAnimatedNode(node.id, interpolationConfig(parent, ranges))
+}
+
 export class AnimatedNode {
   readonly id = nextNodeId++
 
@@ -60,22 +88,8 @@ export class AnimatedNode {
   }
 
   // extrapolate: 'extend' (default) keeps the slope past the ends; 'clamp' stops at them.
-  interpolate({
-    inputRange,
-    outputRange,
-    extrapolate = 'extend',
-  }: {
-    inputRange: number[]
-    outputRange: (number | string)[]
-    extrapolate?: 'extend' | 'clamp'
-  }): AnimatedNode {
-    return new AnimatedNode({
-      type: 'interpolation',
-      parent: this.id,
-      inputRange,
-      outputRange: outputRange.map(numericValue),
-      extrapolate,
-    })
+  interpolate(ranges: InterpolationRanges): AnimatedNode {
+    return new AnimatedNode(interpolationConfig(this, ranges))
   }
 }
 
@@ -125,6 +139,12 @@ export function isAnimatedEvent(handler: unknown): handler is AnimatedEvent<unkn
 }
 
 // { translationX: x } -> { translationX: x.id }: what native writes where.
+export function animatedEventValues(
+  handler: AnimatedEvent<unknown>,
+): Partial<Record<string, AnimatedValue>> {
+  return handler[ANIMATED_EVENT]
+}
+
 export function animatedEventMapping(handler: AnimatedEvent<unknown>): Record<string, number> {
   const mapping: Record<string, AnimatedValue | undefined> = handler[ANIMATED_EVENT]
 

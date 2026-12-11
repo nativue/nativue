@@ -47,6 +47,7 @@ Global, with no import: `View`, `Text`, `Image`, `ImageBackground`, `Pressable`,
   `<template #item="{ item }">` slot, not `v-for` in a `ScrollView`.
   A ref (`ScrollViewMethods`) scrolls from code: `scrollTo({ y: 0 })`, `scrollToEnd()`; a `FlatList`'s
   (`FlatListMethods`) also `scrollToIndex({ index })`.
+  `:sticky-indices="[0]"` keeps those rows at the top once scrolled past.
 - Grouped lists: `<SectionList :sections="[{ title, data: [...] }]">` with `#section-header="{ section }"` and
   `#item="{ item, section }"` slots; headers stay on top while their section scrolls; a ref
   (`SectionListMethods`) has `scrollToLocation({ sectionIndex, itemIndex? })`.

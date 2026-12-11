@@ -15,6 +15,14 @@ import {
   type SlotsType,
   type VNode,
 } from '@vue/runtime-core'
+import {
+  Animated,
+  animatedEventValues,
+  isAnimatedEvent,
+  reinterpolate,
+  type AnimatedEvent,
+  type AnimatedNode,
+} from './animated'
 import { rowAt, rowOffsets } from './list-window'
 import type {
   FlatListMethods,
@@ -28,6 +36,8 @@ import type {
 type Listener = ((payload: unknown) => void) | undefined
 
 const MINIMUM_PRESSED_TIME = 130 // ms
+// Past any list's length: a sticky row's curve follows the list this far before clamping.
+const FAR_AWAY = 1000000
 
 // Vue's template compiler normalizes `:style`, so it can't be a function of the pressed state: the pressed
 // look goes in `pressed-style`, merged over `style` while pressed. The slot also receives { pressed },
@@ -293,33 +303,126 @@ export const FlatListComponent = defineComponent(
       return offsets.value[pinned + 1] - offsets.value[pinned]
     }
 
-    // The last sticky row scrolled past, over the list's top, pushed up by the next as it arrives. Its
-    // own component: only it renders again as the list scrolls.
-    const StickyRow = defineComponent(() => () => {
+    // The rows with a copy over the list: the sticky ones near the screen, and the one pinned at the
+    // top. All of them, not just the pinned one and the next, so a fast fling reaching rows before
+    // JS hears about it still finds their copies there. The same array while they don't change, so
+    // scrolling doesn't render the copies again.
+    const copiedRows = computed<number[]>((previous) => {
       const indices = props.stickyIndices ?? []
-      const position = scrollPosition.value
-      const passed = indices.filter((index) => offsets.value[index] < position)
+      const passed = indices.filter((index) => offsets.value[index] <= scrollPosition.value)
       const pinned = passed[passed.length - 1]
+      const nearby = indices.filter(
+        (index) => index >= start.value && index < end.value && index !== pinned,
+      )
+      const rows = (pinned === undefined ? nearby : [pinned, ...nearby]).filter(
+        (index) => index < props.data.length,
+      )
+      const unchanged =
+        previous?.length === rows.length && rows.every((row, index) => previous[index] === row)
 
-      if (pinned === undefined || props.horizontal || pinned >= props.data.length) return null
+      return unchanged ? previous : rows
+    })
 
-      const next = indices.find((index) => index > pinned)
-      const pinnedLength = offsets.value[pinned + 1] - offsets.value[pinned]
-      const push =
-        next === undefined ? 0 : Math.min(0, offsets.value[next] - position - pinnedLength)
+    // The scroll offset, followed natively by the copies: moved from JS, they'd trail the list by a
+    // frame or more. The app's own, when its Animated.event on @scroll maps `y`.
+    let ownScrollOffset: Animated.Value | undefined
+    let scrollOffset: Animated.Value | undefined
+    let stickyScroll: { appHandler: unknown; event: AnimatedEvent<ScrollEvent> } | undefined
+    // A few, reused as copies come and go; each one's ranges change in place as rows are measured.
+    let curves: { node: AnimatedNode; ranges: string }[] = []
 
-      return h(
-        'View',
+    function scrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
+      if (!stickyScroll || stickyScroll.appHandler !== appHandler) {
+        stickyScroll = { appHandler, event: mappedScrollEvent(appHandler) }
+      }
+
+      return stickyScroll.event
+    }
+
+    function mappedScrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
+      const appValues = isAnimatedEvent(appHandler) ? animatedEventValues(appHandler) : {}
+      const offset = appValues.y ?? (ownScrollOffset ??= new Animated.Value(0))
+
+      if (offset !== scrollOffset) {
+        scrollOffset = offset
+        curves = []
+      }
+
+      return Animated.event<ScrollEvent>(
+        { ...appValues, y: offset },
         {
-          style: {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            transform: [{ translateY: push }],
+          listener(event) {
+            handleScroll(event)
+
+            const appListener = isAnimatedEvent(appHandler) ? appHandler.listener : appHandler
+
+            for (const listener of [appListener].flat()) {
+              if (typeof listener === 'function') listener(event)
+            }
           },
         },
-        slots.item?.({ item: props.data[pinned], index: pinned }),
+      )
+    }
+
+    // Where a sticky row's copy is drawn for each scroll offset: over the row in the list until it
+    // reaches the top, then pinned there until the next sticky row pushes it up.
+    function stickyCurve(slot: number, row: number, paddingTop: number) {
+      const next = props.stickyIndices?.find((index) => index > row)
+      const top = paddingTop + headerLength.value + offsets.value[row]
+      const length = offsets.value[row + 1] - offsets.value[row]
+      const pushedOutAt =
+        next === undefined ? undefined : paddingTop + headerLength.value + offsets.value[next]
+      const inputRange = [top - FAR_AWAY, top]
+      const outputRange = [FAR_AWAY, 0]
+
+      if (pushedOutAt !== undefined && pushedOutAt > top) {
+        if (pushedOutAt - length > top) {
+          inputRange.push(pushedOutAt - length)
+          outputRange.push(0)
+        }
+
+        inputRange.push(pushedOutAt)
+        outputRange.push(Math.max(top - pushedOutAt, -length))
+      }
+
+      const ranges = `${inputRange}|${outputRange}`
+      const curve = curves[slot]
+      const curveRanges = { inputRange, outputRange, extrapolate: 'clamp' as const }
+
+      if (curve?.ranges === ranges) return curve.node
+
+      if (curve) {
+        reinterpolate(curve.node, scrollOffset!, curveRanges)
+        curve.ranges = ranges
+
+        return curve.node
+      }
+
+      curves[slot] = { node: scrollOffset!.interpolate(curveRanges), ranges }
+
+      return curves[slot].node
+    }
+
+    // Their own component: it renders again when the copied rows change, not on every scroll.
+    const StickyRows = defineComponent(() => () => {
+      const padding = paddingOf(props.style)
+
+      return copiedRows.value.map((row, slot) =>
+        h(
+          'View',
+          {
+            key: row,
+            'aria-hidden': true,
+            style: {
+              position: 'absolute',
+              top: 0,
+              left: padding.left,
+              right: padding.right,
+              transform: [{ translateY: stickyCurve(slot, row, padding.top) }],
+            },
+          },
+          slots.item?.({ item: props.data[row], index: row }),
+        ),
       )
     })
 
@@ -328,15 +431,22 @@ export const FlatListComponent = defineComponent(
       // By the prop being set, not its length: the tree keeps its shape (and the ScrollView its
       // state) as rows come and go.
       const hasStickyRows = !props.horizontal && props.stickyIndices !== undefined
-      const { class: className, ...scrollViewAttrs } = attrs
+      // The frame takes `class`; the app's @scroll is part of the sticky rows' own.
+      const scrollViewAttrs = { ...attrs }
+
+      delete scrollViewAttrs.class
+      delete scrollViewAttrs.onScroll
+
+      const [outerStyle, paddingStyle] = splitListStyle(props.style)
+
       // Other attributes (refreshing, @refresh...) go to the ScrollView.
       const list = h(
         'ScrollView',
         mergeProps(hasStickyRows ? scrollViewAttrs : attrs, {
           ref: scrollView,
-          style: hasStickyRows ? { flex: 1 } : props.style,
+          style: hasStickyRows ? [{ flexGrow: 1, flexShrink: 1 }, paddingStyle] : props.style,
           horizontal: props.horizontal,
-          onScroll: handleScroll,
+          onScroll: hasStickyRows ? scrollEvent(attrs.onScroll) : handleScroll,
         }),
         [
           renderHeader(),
@@ -348,9 +458,9 @@ export const FlatListComponent = defineComponent(
 
       // Clipped: a pinned row pushed up stays inside the list, not over what's above it.
       return hasStickyRows
-        ? h('View', { class: className, style: [{ overflow: 'hidden' }, props.style] }, [
+        ? h('View', { class: attrs.class, style: [{ overflow: 'hidden' }, outerStyle] }, [
             list,
-            h(StickyRow),
+            h(StickyRows),
           ])
         : list
     }
@@ -440,9 +550,14 @@ export const SectionListComponent = defineComponent(
     function keyOf(row: Row) {
       const section = row.section.key ?? row.sectionIndex
 
-      if (row.type !== 'item') return `${row.type}-${section}`
+      // Structured, so keys with dashes in them can't collide.
+      if (row.type !== 'item') return JSON.stringify([row.type, section])
 
-      return `item-${section}-${props.keyExtractor?.(row.item, row.index) ?? row.index}`
+      return JSON.stringify([
+        'item',
+        section,
+        props.keyExtractor?.(row.item, row.index) ?? row.index,
+      ])
     }
 
     function renderRow({ item: row }: { item: Row }) {
@@ -523,6 +638,32 @@ export const SectionList = SectionListComponent as unknown as new <
     header?: RowSlot<{}>
     footer?: RowSlot<{}>
     empty?: RowSlot<{}>
+  }
+}
+
+// A sticky list's padding goes to its ScrollView, so it scrolls with the rows as without sticky
+// rows; the rest of its style to the frame around it, which holds the copies too.
+function splitListStyle(style: Style | undefined): [Style, Style] {
+  const entries = Object.entries(style ?? {})
+  const isPadding = ([key]: [string, unknown]) => key.startsWith('padding')
+
+  return [
+    Object.fromEntries(entries.filter((entry) => !isPadding(entry))),
+    Object.fromEntries(entries.filter(isPadding)),
+  ]
+}
+
+function paddingOf(style: Style | undefined) {
+  const side = (...keys: (keyof Style)[]) => {
+    const value = keys.map((key) => style?.[key]).find((padding) => padding !== undefined)
+
+    return typeof value === 'number' ? value : 0
+  }
+
+  return {
+    top: side('paddingTop', 'paddingVertical', 'padding'),
+    left: side('paddingLeft', 'paddingHorizontal', 'padding'),
+    right: side('paddingRight', 'paddingHorizontal', 'padding'),
   }
 }
 

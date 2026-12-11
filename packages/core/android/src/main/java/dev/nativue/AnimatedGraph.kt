@@ -60,6 +60,7 @@ class AnimatedGraph {
             outputRange = doubles(config["outputRange"]),
             clamps = config["extrapolate"] == "clamp",
         )
+        updateBoundViews() // an interpolation given new ranges moves the views bound to it
     }
 
     /** From JS, a scroll or a gesture: wins over a running animation. */
