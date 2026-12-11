@@ -7,6 +7,7 @@ import {
   BellIcon,
   BlendIcon,
   BlocksIcon,
+  BookUserIcon,
   BugIcon,
   ChartSplineIcon,
   ClipboardCopyIcon,
@@ -64,6 +65,13 @@ export const demoSections: DemoSection[] = [
         subtitle: '1,000 virtualized rows with swipe actions',
         icon: ListChecksIcon,
         tint: colors.orange,
+      },
+      {
+        href: '/explore/sections',
+        title: 'Section list',
+        subtitle: 'Contacts by letter, with headers that stay at the top',
+        icon: BookUserIcon,
+        tint: colors.blue,
       },
       {
         href: '/explore/gradients',

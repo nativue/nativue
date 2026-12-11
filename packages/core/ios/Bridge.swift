@@ -995,6 +995,11 @@ final class Bridge {
             enqueue { [unowned self] in animatedGraph.createNode(id: id, config: config) }
         }
 
+        define("dropAnimatedNode") { [unowned self] arguments in
+            let id = int(arguments[0])
+            enqueue { [unowned self] in animatedGraph.dropNode(id: id) }
+        }
+
         define("setAnimatedValue") { [unowned self] arguments in
             let (id, value) = (int(arguments[0]), double(arguments[1]))
             enqueue { [unowned self] in animatedGraph.setValue(value, ofNode: id) }
@@ -1042,9 +1047,12 @@ final class Bridge {
         }
 
         scrollView.onOffsetChange = mapping.map { mapping in
-            { [unowned self] offset in
+            { [unowned self, unowned scrollView] offset in
                 if let nodeId = mapping["x"] { animatedGraph.setValue(Double(offset.x), ofNode: nodeId) }
                 if let nodeId = mapping["y"] { animatedGraph.setValue(Double(offset.y), ofNode: nodeId) }
+                if let nodeId = mapping["visibleTop"] {
+                    animatedGraph.setValue(Double(offset.y + scrollView.barsTopInset), ofNode: nodeId)
+                }
             }
         }
     }
@@ -1290,7 +1298,9 @@ final class Bridge {
             else if reportedLayoutsByNodeId[id] == nil { reportedLayoutsByNodeId[id] = .null }
 
         case "onScroll":
-            (node.view as? VueScrollView)?.onScroll = isTruthyAttribute(value) ? reportScroll(toNodeId: id) : nil
+            if let scrollView = node.view as? VueScrollView {
+                scrollView.onScroll = isTruthyAttribute(value) ? reportScroll(of: scrollView, toNodeId: id) : nil
+            }
 
         case "onRefresh":
             (node.view as? VueScrollView)?.onRefresh = isTruthyAttribute(value) ? { [unowned self] in
@@ -1312,9 +1322,15 @@ final class Bridge {
         }
     }
 
-    private func reportScroll(toNodeId id: Int) -> (CGRect) -> Void {
-        { [unowned self] bounds in
-            let payload = ["x": bounds.minX, "y": bounds.minY, "width": bounds.width, "height": bounds.height]
+    private func reportScroll(of scrollView: VueScrollView, toNodeId id: Int) -> (CGRect) -> Void {
+        { [unowned self, unowned scrollView] bounds in
+            let payload = [
+                "x": bounds.minX,
+                "y": bounds.minY,
+                "visibleTop": bounds.minY + scrollView.barsTopInset,
+                "width": bounds.width,
+                "height": bounds.height,
+            ]
             dispatchEvent("scroll", toNodeId: id, payload: payload)
         }
     }

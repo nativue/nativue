@@ -36,14 +36,15 @@ It scrolls vertically, or sideways with `horizontal`: then rows are measured by 
 
 ## Props
 
-| Prop            | Type                                | Default   | Description                                                     |
-| --------------- | ----------------------------------- | --------- | --------------------------------------------------------------- |
-| `data`          | `Item[]`                            | required  | the items                                                       |
-| `horizontal`    | `boolean`                           | `false`   | scrolls sideways                                                |
-| `item-height`   | `number`                            | measured  | every row's height, when they're all the same                   |
-| `item-width`    | `number`                            | measured  | every row's width, when horizontal and they're all the same     |
-| `key-extractor` | `(item, index) => string \| number` | the index | a stable key per item, so rows keep their state when items move |
-| `style`         | `Style`                             |           | the list's own style; give it a bounded size, like `flex: 1`    |
+| Prop             | Type                                | Default   | Description                                                                                                  |
+| ---------------- | ----------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `data`           | `Item[]`                            | required  | the items                                                                                                    |
+| `horizontal`     | `boolean`                           | `false`   | scrolls sideways                                                                                             |
+| `item-height`    | `number`                            | measured  | every row's height, when they're all the same                                                                |
+| `item-width`     | `number`                            | measured  | every row's width, when horizontal and they're all the same                                                  |
+| `key-extractor`  | `(item, index) => string \| number` | the index | a stable key per item, so rows keep their state when items move                                              |
+| `sticky-indices` | `number[]`                          |           | rows, ascending, that stay at the top once scrolled past, until the next one pushes them up (vertical lists) |
+| `style`          | `Style`                             |           | the list's own style; give it a bounded size, like `flex: 1`                                                 |
 
 Other attributes go to the underlying [`ScrollView`](scroll-view.md): `refreshing` and `@refresh`
 add pull to refresh, `content-inset-adjustment-behavior` keeps it clear of the bars.

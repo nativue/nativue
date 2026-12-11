@@ -30,6 +30,7 @@ New to nativue? Start with [Getting started](getting-started.md).
 | [`Switch`](components/switch.md)                               | an on/off toggle                                      |
 | [`ScrollView`](components/scroll-view.md)                      | scrolling content, pull to refresh                    |
 | [`FlatList`](components/flat-list.md)                          | long lists, rendering only the rows on screen         |
+| [`SectionList`](components/section-list.md)                    | long lists in sections, with headers that stay on top |
 | [`Swipeable`](components/swipeable.md)                         | a row that slides to reveal actions                   |
 | [`Modal`](components/modal.md)                                 | content over the screen: full screen or a sheet       |
 | [`ActivityIndicator`](components/activity-indicator.md)        | a spinner                                             |
