@@ -33,7 +33,12 @@ export default function audio({
     },
     android: {
       manifest(manifest) {
-        if (!microphonePermission) return
+        // The other of @nativue/audio and @nativue/camera may have added it already.
+        const isDeclared = manifest.children.some(
+          (child) =>
+            child.tag === 'uses-permission' && child.attributes['android:name'] === RECORD_AUDIO,
+        )
+        if (!microphonePermission || isDeclared) return
 
         manifest.children.unshift({
           tag: 'uses-permission',

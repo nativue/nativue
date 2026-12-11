@@ -217,6 +217,9 @@ with `navigate`. `npx nativue reload` reloads the app. With both apps connected,
   `.record()`, `await .stop()` gives the file; `setAudioMode({ interruptionMode, playsInBackground })`),
   `@nativue/auth-session` (OAuth: `AuthSession.open(url, 'myapp://oauth')` with `createPKCE()`; keep tokens in secure-store),
   `@nativue/biometrics` (`Biometrics.authenticate({ reason })` resolves `{ success }` or `{ success: false, error }`),
+  `@nativue/camera` (`usePermission(Camera.getPermission, Camera.requestPermission)`, then, once granted,
+  `<CameraView ref facing="back|front" flash torch :zoom="0..1" mode="picture|video" :barcode-types="['qr']" @barcode-scanned="({ type, data, bounds }) => ..." @mount-error>`
+  sized by its style; a ref has `takePicture()` (`{ uri, width, height }`), `recordVideo({ maxDuration })` and `stopRecording()`),
   `@nativue/location` (`usePermission(Location.getPermission, Location.requestPermission)`, then
   `Location.getCurrentPosition({ accuracy })` or `Location.watchPosition(options, onPosition)`; iOS texts and
   `background` in `location({...})` from `@nativue/location/plugin`),

@@ -15,6 +15,9 @@
     "packages/biometrics": {
       "component": "biometrics"
     },
+    "packages/camera": {
+      "component": "camera"
+    },
     "packages/clipboard": {
       "component": "clipboard"
     },

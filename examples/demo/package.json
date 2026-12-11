@@ -13,6 +13,7 @@
     "@nativue/audio": "*",
     "@nativue/auth-session": "*",
     "@nativue/biometrics": "*",
+    "@nativue/camera": "*",
     "@nativue/clipboard": "*",
     "@nativue/core": "*",
     "@nativue/crypto": "*",

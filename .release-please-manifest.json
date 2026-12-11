@@ -2,6 +2,7 @@
   "packages/audio": "0.1.0",
   "packages/auth-session": "0.1.0",
   "packages/biometrics": "0.1.0",
+  "packages/camera": "0.0.0",
   "packages/clipboard": "0.2.0",
   "packages/core": "0.28.0",
   "packages/create-nativue": "0.28.0",
