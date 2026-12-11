@@ -146,8 +146,9 @@ and shows its `console.log`s as objects to expand.
 Or from the browser: open `chrome://inspect`, add `localhost:40836` under "Discover network targets"
 → Configure (once), then click **inspect** under the app's name.
 
-Stepping skips nativue's and Vue's code, and the call stack hides it. A DevTools left open reconnects
-after a reload, with its breakpoints.
+Stepping skips nativue's and Vue's code, and the call stack hides it. The stacks of errors in the
+console point at your source files, as on the red screen. A DevTools left open reconnects after a
+reload, with its breakpoints.
 
 ## Errors
 

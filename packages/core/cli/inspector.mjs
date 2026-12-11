@@ -7,16 +7,20 @@ import { WebSocketServer } from 'ws'
 
 // A device that stops answering (its network dropped without closing) leaves the list after this.
 const PING_INTERVAL_MS = 10_000
+// A source map Vite is still rebuilding doesn't hold the rest of the messages longer than this.
+const SYMBOLICATE_TIMEOUT_MS = 1000
+// The events that show an error's stack as text: the console's values and uncaught exceptions.
+const STACK_EVENTS = new Set(['Runtime.consoleAPICalled', 'Runtime.exceptionThrown'])
 
 /**
  * scriptSource(url, platform): the text of a script the app ran (main.bundle.js), which Hermes doesn't
- * give back.
+ * give back. symbolicate(text): the text with its stack frames pointing at the app's files.
  */
-export function createInspector(port, scriptSource) {
+export function createInspector(port, scriptSource, symbolicate) {
   const server = new WebSocketServer({ noServer: true })
   /**
-   * id → { name, platform, socket, debuggerSocket, scriptURLsById, debuggerEnableIds }: one DevTools
-   * per app; a second one replaces the first.
+   * id → { name, platform, socket, debuggerSocket, lastMessageSent, scriptURLsById,
+   * debuggerEnableIds }: one DevTools per app; a second one replaces the first.
    */
   const devicesById = new Map()
   /** What Network.loadNetworkResource fetched, until DevTools reads it with IO.read. */
@@ -29,6 +33,7 @@ export function createInspector(port, scriptSource) {
       platform,
       socket,
       debuggerSocket: null,
+      lastMessageSent: Promise.resolve(),
       scriptURLsById: new Map(),
       debuggerEnableIds: new Set(),
     }
@@ -51,12 +56,18 @@ export function createInspector(port, scriptSource) {
       const text = message.toString()
 
       if (text.includes('"Debugger.scriptParsed"')) rememberScript(device, text)
-      device.debuggerSocket?.send(withDebuggerId(device, text))
+      // Rewriting a stack waits for its source map: the chain keeps the messages in order, each for
+      // the DevTools attached when it came.
+      const debuggerSocket = device.debuggerSocket
+
+      afterMessagesSent(device, async () =>
+        debuggerSocket?.send(withDebuggerId(device, await withSourceStacks(text))),
+      )
     })
     socket.on('close', () => {
       clearInterval(pinger)
       if (devicesById.get(id) === device) devicesById.delete(id)
-      device.debuggerSocket?.close()
+      afterMessagesSent(device, () => device.debuggerSocket?.close())
     })
   }
 
@@ -77,6 +88,41 @@ export function createInspector(port, scriptSource) {
       return JSON.stringify(message)
     } catch {
       return text // not JSON: DevTools gets it as it is
+    }
+  }
+
+  function afterMessagesSent(device, send) {
+    device.lastMessageSent = device.lastMessageSent.then(send).catch(() => {})
+  }
+
+  /**
+   * An error's stack is text (its description, an exception's text) that DevTools shows as it is, at
+   * main.bundle.js: its frames are pointed at the app's files, as on the red screen.
+   */
+  async function withSourceStacks(text) {
+    if (!/\\n\s*at /.test(text)) return text
+
+    try {
+      const message = JSON.parse(text)
+
+      if (!STACK_EVENTS.has(message.method)) return text
+
+      const timeout = new Promise((_resolve, reject) =>
+        setTimeout(reject, SYMBOLICATE_TIMEOUT_MS).unref(),
+      )
+
+      await Promise.race([symbolicateStrings(message), timeout])
+
+      return JSON.stringify(message)
+    } catch {
+      return text // not JSON, or no source map in time: DevTools gets it as it is
+    }
+  }
+
+  async function symbolicateStrings(value) {
+    for (const [key, child] of Object.entries(value)) {
+      if (typeof child === 'string') value[key] = await symbolicate(child)
+      else if (child && typeof child === 'object') await symbolicateStrings(child)
     }
   }
 
