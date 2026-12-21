@@ -1,31 +1,32 @@
 # Packages
 
-| Package                                                         | What it adds                                                                  |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [`@nativue/svg`](../packages/svg/README.md)                     | `<svg>` as on the web: charts, illustrations, gradients, taps                 |
-| [`@nativue/icons`](../packages/icons/README.md)                 | 2,000+ Lucide icons as components, drawn natively; also tab and header icons  |
-| [`@nativue/symbols`](../packages/symbols/README.md)             | each platform's own icons: SF Symbols on iOS, Material Symbols on Android     |
-| [`@nativue/tailwind`](../packages/tailwind/README.md)           | Tailwind CSS classes, turned into native styles when the app is built         |
-| [`@nativue/audio`](../packages/audio/README.md)                 | sound playback (files, imported sounds, streams) and microphone recording     |
-| [`@nativue/auth-session`](../packages/auth-session/README.md)   | OAuth sign-in (with PKCE) in the system's secure browser                      |
-| [`@nativue/biometrics`](../packages/biometrics/README.md)       | Face ID, Touch ID and fingerprint                                             |
-| [`@nativue/clipboard`](../packages/clipboard/README.md)         | copying text to the clipboard                                                 |
-| [`@nativue/crypto`](../packages/crypto/README.md)               | UUIDs and SHA-256 hashes, computed natively                                   |
-| [`@nativue/device`](../packages/device/README.md)               | the app's version and build, and the device's model                           |
-| [`@nativue/file-system`](../packages/file-system/README.md)     | read, write, download and upload files                                        |
-| [`@nativue/haptics`](../packages/haptics/README.md)             | haptic feedback                                                               |
-| [`@nativue/image-picker`](../packages/image-picker/README.md)   | photos and videos from the library or the camera                              |
-| [`@nativue/localization`](../packages/localization/README.md)   | the user's languages, region, time zone and clock setting                     |
-| [`@nativue/location`](../packages/location/README.md)           | the device's location: now, last known, or as it moves                        |
-| [`@nativue/maps`](../packages/maps/README.md)                   | maps with markers, lines, shapes and clusters, on Apple Maps or MapLibre      |
-| [`@nativue/maps-maplibre`](../packages/maps-maplibre/README.md) | MapLibre as the maps' provider, on iOS and Android, with no key               |
-| [`@nativue/network`](../packages/network/README.md)             | whether the app is online, and on what connection, live                       |
-| [`@nativue/notifications`](../packages/notifications/README.md) | local notifications                                                           |
-| [`@nativue/secure-store`](../packages/secure-store/README.md)   | small secrets (tokens, passwords), in the Keychain and the Android Keystore   |
-| [`@nativue/share`](../packages/share/README.md)                 | the system's share sheet: text, links, photos, videos and files               |
-| [`@nativue/sqlite`](../packages/sqlite/README.md)               | SQLite databases                                                              |
-| [`@nativue/video`](../packages/video/README.md)                 | video playback, with the system's controls, fullscreen and picture in picture |
-| [`@nativue/webview`](../packages/webview/README.md)             | web pages inside the app, with messages both ways                             |
+| Package                                                               | What it adds                                                                      |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [`@nativue/svg`](../packages/svg/README.md)                           | `<svg>` as on the web: charts, illustrations, gradients, taps                     |
+| [`@nativue/icons`](../packages/icons/README.md)                       | 2,000+ Lucide icons as components, drawn natively; also tab and header icons      |
+| [`@nativue/symbols`](../packages/symbols/README.md)                   | each platform's own icons: SF Symbols on iOS, Material Symbols on Android         |
+| [`@nativue/tailwind`](../packages/tailwind/README.md)                 | Tailwind CSS classes, turned into native styles when the app is built             |
+| [`@nativue/audio`](../packages/audio/README.md)                       | sound playback (files, imported sounds, streams) and microphone recording         |
+| [`@nativue/auth-session`](../packages/auth-session/README.md)         | OAuth sign-in (with PKCE) in the system's secure browser                          |
+| [`@nativue/biometrics`](../packages/biometrics/README.md)             | Face ID, Touch ID and fingerprint                                                 |
+| [`@nativue/clipboard`](../packages/clipboard/README.md)               | copying text to the clipboard                                                     |
+| [`@nativue/crypto`](../packages/crypto/README.md)                     | UUIDs and SHA-256 hashes, computed natively                                       |
+| [`@nativue/date-time-picker`](../packages/date-time-picker/README.md) | the system's date and time pickers: `UIDatePicker` on iOS, the dialogs on Android |
+| [`@nativue/device`](../packages/device/README.md)                     | the app's version and build, and the device's model                               |
+| [`@nativue/file-system`](../packages/file-system/README.md)           | read, write, download and upload files                                            |
+| [`@nativue/haptics`](../packages/haptics/README.md)                   | haptic feedback                                                                   |
+| [`@nativue/image-picker`](../packages/image-picker/README.md)         | photos and videos from the library or the camera                                  |
+| [`@nativue/localization`](../packages/localization/README.md)         | the user's languages, region, time zone and clock setting                         |
+| [`@nativue/location`](../packages/location/README.md)                 | the device's location: now, last known, or as it moves                            |
+| [`@nativue/maps`](../packages/maps/README.md)                         | maps with markers, lines, shapes and clusters, on Apple Maps or MapLibre          |
+| [`@nativue/maps-maplibre`](../packages/maps-maplibre/README.md)       | MapLibre as the maps' provider, on iOS and Android, with no key                   |
+| [`@nativue/network`](../packages/network/README.md)                   | whether the app is online, and on what connection, live                           |
+| [`@nativue/notifications`](../packages/notifications/README.md)       | local notifications                                                               |
+| [`@nativue/secure-store`](../packages/secure-store/README.md)         | small secrets (tokens, passwords), in the Keychain and the Android Keystore       |
+| [`@nativue/share`](../packages/share/README.md)                       | the system's share sheet: text, links, photos, videos and files                   |
+| [`@nativue/sqlite`](../packages/sqlite/README.md)                     | SQLite databases                                                                  |
+| [`@nativue/video`](../packages/video/README.md)                       | video playback, with the system's controls, fullscreen and picture in picture     |
+| [`@nativue/webview`](../packages/webview/README.md)                   | web pages inside the app, with messages both ways                                 |
 
 Any npm package written in plain JavaScript or Vue works too, as long as it doesn't use the browser's
 DOM.

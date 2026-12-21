@@ -76,34 +76,35 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 
 ## Packages
 
-| Package                                            | What it is                                      |
-| -------------------------------------------------- | ----------------------------------------------- |
-| [`@nativue/core`](packages/core)                   | the framework: runtime, native side and CLI     |
-| [`create-nativue`](packages/create-nativue)        | `npm create nativue`, creates an app            |
-| [`@nativue/svg`](packages/svg)                     | `<svg>` as on the web: charts and drawings      |
-| [`@nativue/icons`](packages/icons)                 | icon sets as components                         |
-| [`@nativue/symbols`](packages/symbols)             | SF Symbols on iOS, Material Symbols on Android  |
-| [`@nativue/tailwind`](packages/tailwind)           | Tailwind CSS classes, turned into native styles |
-| [`@nativue/audio`](packages/audio)                 | sound playback and recording                    |
-| [`@nativue/auth-session`](packages/auth-session)   | OAuth sign-in in the secure browser             |
-| [`@nativue/biometrics`](packages/biometrics)       | Face ID, Touch ID and fingerprint               |
-| [`@nativue/clipboard`](packages/clipboard)         | copying text to the clipboard                   |
-| [`@nativue/crypto`](packages/crypto)               | UUIDs and SHA-256 hashes                        |
-| [`@nativue/device`](packages/device)               | the app's version and the device's model        |
-| [`@nativue/file-system`](packages/file-system)     | read, write, download and upload files          |
-| [`@nativue/haptics`](packages/haptics)             | haptic feedback                                 |
-| [`@nativue/image-picker`](packages/image-picker)   | photos and videos from the library or camera    |
-| [`@nativue/localization`](packages/localization)   | languages, region, time zone and clock          |
-| [`@nativue/location`](packages/location)           | the device's location, now or as it moves       |
-| [`@nativue/maps`](packages/maps)                   | maps, markers, shapes and clusters              |
-| [`@nativue/maps-maplibre`](packages/maps-maplibre) | MapLibre maps, with no key                      |
-| [`@nativue/network`](packages/network)             | online or offline, live                         |
-| [`@nativue/notifications`](packages/notifications) | local notifications                             |
-| [`@nativue/secure-store`](packages/secure-store)   | secrets in the Keychain and the Keystore        |
-| [`@nativue/share`](packages/share)                 | the system's share sheet                        |
-| [`@nativue/sqlite`](packages/sqlite)               | SQLite databases                                |
-| [`@nativue/video`](packages/video)                 | video playback                                  |
-| [`@nativue/webview`](packages/webview)             | web pages inside the app                        |
+| Package                                                  | What it is                                      |
+| -------------------------------------------------------- | ----------------------------------------------- |
+| [`@nativue/core`](packages/core)                         | the framework: runtime, native side and CLI     |
+| [`create-nativue`](packages/create-nativue)              | `npm create nativue`, creates an app            |
+| [`@nativue/svg`](packages/svg)                           | `<svg>` as on the web: charts and drawings      |
+| [`@nativue/icons`](packages/icons)                       | icon sets as components                         |
+| [`@nativue/symbols`](packages/symbols)                   | SF Symbols on iOS, Material Symbols on Android  |
+| [`@nativue/tailwind`](packages/tailwind)                 | Tailwind CSS classes, turned into native styles |
+| [`@nativue/audio`](packages/audio)                       | sound playback and recording                    |
+| [`@nativue/auth-session`](packages/auth-session)         | OAuth sign-in in the secure browser             |
+| [`@nativue/biometrics`](packages/biometrics)             | Face ID, Touch ID and fingerprint               |
+| [`@nativue/clipboard`](packages/clipboard)               | copying text to the clipboard                   |
+| [`@nativue/crypto`](packages/crypto)                     | UUIDs and SHA-256 hashes                        |
+| [`@nativue/date-time-picker`](packages/date-time-picker) | the system's date and time pickers              |
+| [`@nativue/device`](packages/device)                     | the app's version and the device's model        |
+| [`@nativue/file-system`](packages/file-system)           | read, write, download and upload files          |
+| [`@nativue/haptics`](packages/haptics)                   | haptic feedback                                 |
+| [`@nativue/image-picker`](packages/image-picker)         | photos and videos from the library or camera    |
+| [`@nativue/localization`](packages/localization)         | languages, region, time zone and clock          |
+| [`@nativue/location`](packages/location)                 | the device's location, now or as it moves       |
+| [`@nativue/maps`](packages/maps)                         | maps, markers, shapes and clusters              |
+| [`@nativue/maps-maplibre`](packages/maps-maplibre)       | MapLibre maps, with no key                      |
+| [`@nativue/network`](packages/network)                   | online or offline, live                         |
+| [`@nativue/notifications`](packages/notifications)       | local notifications                             |
+| [`@nativue/secure-store`](packages/secure-store)         | secrets in the Keychain and the Keystore        |
+| [`@nativue/share`](packages/share)                       | the system's share sheet                        |
+| [`@nativue/sqlite`](packages/sqlite)                     | SQLite databases                                |
+| [`@nativue/video`](packages/video)                       | video playback                                  |
+| [`@nativue/webview`](packages/webview)                   | web pages inside the app                        |
 
 ## Not affiliated
 
