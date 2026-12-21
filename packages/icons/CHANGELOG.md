@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/nativue/nativue/compare/icons-v0.6.0...icons-v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **icons:** icons from lucide 1.91 ([#163](https://github.com/nativue/nativue/issues/163)) ([ed36011](https://github.com/nativue/nativue/commit/ed36011ffd49c432cada96d2d079d9059344756f))
+
 ## [0.6.0](https://github.com/nativue/nativue/compare/icons-v0.5.0...icons-v0.6.0) (2026-12-09)
 
 

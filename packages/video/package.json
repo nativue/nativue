@@ -1,6 +1,6 @@
 {
   "name": "@nativue/video",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Video playback in nativue apps, with the system's controls, fullscreen and picture in picture",
   "keywords": [
     "vue",
