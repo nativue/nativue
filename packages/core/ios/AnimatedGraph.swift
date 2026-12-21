@@ -45,10 +45,19 @@ final class AnimatedGraph {
             outputRange: config["outputRange"] as? [Double] ?? [],
             clamps: config["extrapolate"] as? String == "clamp"
         )
+        updateBoundViews() // an interpolation given new ranges moves the views bound to it
     }
 
-    /// From JS, a scroll or a gesture: wins over a running animation.
+    func dropNode(id: Int) {
+        stopAnimation(ofNode: id)
+        nodesById[id] = nil
+    }
+
+    /// From JS, a scroll or a gesture: wins over a running animation. A dropped node stays dropped,
+    /// though a scroll view outliving its list still reports.
     func setValue(_ value: Double, ofNode id: Int) {
+        guard nodesById[id] != nil else { return }
+
         stopAnimation(ofNode: id)
         nodesById[id] = .value(value)
         updateBoundViews()
@@ -137,6 +146,10 @@ final class AnimatedGraph {
                     bindingsByViewId[viewId] = nil
                     continue
                 }
+
+                // A view still on screen (a screen animating away) whose nodes were dropped stays as it is.
+                let nodeIds = [binding.opacityNodeId] + (binding.transformSteps ?? []).map(\.nodeId)
+                if nodeIds.contains(where: { $0.map { nodesById[$0] == nil } ?? false }) { continue }
 
                 if let opacityNodeId = binding.opacityNodeId {
                     view.alpha = CGFloat(value(ofNode: opacityNodeId))

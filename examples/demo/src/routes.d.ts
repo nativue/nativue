@@ -41,6 +41,7 @@ declare module '@nativue/core/router' {
     '/explore/navigation/[depth]': { depth: string }
     '/explore/network': {}
     '/explore/notifications': {}
+    '/explore/sections': {}
     '/explore/secure-store': {}
     '/explore/share': {}
     '/explore/sqlite': {}

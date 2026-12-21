@@ -101,6 +101,8 @@ export interface LayoutEvent {
 export interface ScrollEvent {
   x: number
   y: number
+  /** The content's y at the top of what shows, below bars that inset it (iOS); `y` on Android. */
+  visibleTop: number
   width: number
   height: number
 }
@@ -146,6 +148,12 @@ export interface ScrollViewMethods {
 export interface FlatListMethods extends ScrollViewMethods {
   /** Brings the row to the top (the left, horizontal). */
   scrollToIndex(options: { index: number; animated?: boolean }): void
+}
+
+/** A <SectionList>'s template ref: a ScrollView's, and its sections' items. */
+export interface SectionListMethods extends ScrollViewMethods {
+  /** Brings the item to the top; without itemIndex, the section's header. */
+  scrollToLocation(options: { sectionIndex: number; itemIndex?: number; animated?: boolean }): void
 }
 
 export interface LayoutAnimationConfig {
@@ -203,6 +211,7 @@ export interface NativeModule {
   configureNextLayoutAnimation(config: LayoutAnimationConfig): void
 
   createAnimatedNode(id: number, config: object): void
+  dropAnimatedNode(id: number): void
   setAnimatedValue(id: number, value: number): void
   startAnimation(animationId: number, nodeId: number, config: object): void
   stopAnimation(nodeId: number): void

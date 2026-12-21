@@ -114,8 +114,9 @@ While mapped, the `listener` only hears a gesture's start and end, not every fra
 
 ## Scroll
 
-`Animated.event` also works on a [`ScrollView`](components/scroll-view.md)'s scroll, with `x` and `y`,
-for collapsing headers and parallax:
+`Animated.event` also works on a [`ScrollView`](components/scroll-view.md)'s scroll, with `x`, `y`
+and `visibleTop` (`y` below the bars `content-inset-adjustment-behavior` clears, on iOS), for
+collapsing headers and parallax:
 
 ```ts
 const scrollY = new Animated.Value(0)
@@ -130,6 +131,9 @@ const headerOpacity = scrollY.interpolate({
 ```vue
 <ScrollView :on-scroll="handleScroll">
 ```
+
+On a `SectionList` (or a `FlatList` with `sticky-indices`), the sticky rows follow `visibleTop`: map
+it to your own value to share it, as they can't follow another.
 
 ## LayoutAnimation
 

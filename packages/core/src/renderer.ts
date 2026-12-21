@@ -22,7 +22,13 @@ import {
 import { animatedEventMapping, animatedStyleBinding, isAnimatedEvent } from './animated'
 import { Appearance } from './appearance'
 import { COLOR_PROPERTIES, processColor } from './colors'
-import { FlatListComponent, ImageBackground, Pressable, Swipeable } from './components'
+import {
+  FlatListComponent,
+  ImageBackground,
+  Pressable,
+  SectionListComponent,
+  Swipeable,
+} from './components'
 import { addDevTools, createDevTools, isDevelopment } from './dev-tools'
 import { reportError } from './errors'
 import { processBackgroundImage } from './gradients'
@@ -835,6 +841,7 @@ export function createApp(rootComponent: Component) {
 
   app.component('Pressable', Pressable)
   app.component('FlatList', FlatListComponent)
+  app.component('SectionList', SectionListComponent)
   app.component('Swipeable', Swipeable)
   app.component('ImageBackground', ImageBackground)
   app.component('StatusBar', StatusBar)

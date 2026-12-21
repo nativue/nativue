@@ -32,10 +32,10 @@ needs.
 
 ## Events
 
-| Event      | Payload                   | Fires                                                                                                                                  |
-| ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `@scroll`  | `{ x, y, width, height }` | on every scroll step (or as `scroll-event-throttle` allows), and when its size changes: the visible area, in the content's coordinates |
-| `@refresh` |                           | when the user pulls to refresh                                                                                                         |
+| Event      | Payload                               | Fires                                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@scroll`  | `{ x, y, visibleTop, width, height }` | on every scroll step (or as `scroll-event-throttle` allows), and when its size changes: the visible area, in the content's coordinates; `visibleTop` is the `y` just below the bars `content-inset-adjustment-behavior` clears (iOS; `y` on Android) |
+| `@refresh` |                                       | when the user pulls to refresh                                                                                                                                                                                                                       |
 
 ## Pull to refresh
 

@@ -18,6 +18,16 @@ final class VueScrollView: UIScrollView {
         setContentOffset(offset, animated: animated)
     }
 
+    /// The scroll indicators are subviews too: keep them over views added after them, like a list's
+    /// sticky rows.
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+
+        for indicator in subviews where String(describing: type(of: indicator)).contains("ScrollIndicator") {
+            bringSubviewToFront(indicator)
+        }
+    }
+
     /// To the bottom, or to the right end of a horizontal one.
     func scrollToEnd(animated: Bool) {
         // A horizontal one bounces sideways (setScrollDirection).
@@ -50,13 +60,20 @@ final class VueScrollView: UIScrollView {
     /// Set when JS listens to @scroll. Called on every scroll step and size change (FlatList windowing),
     /// at most once per `scrollEventThrottle`.
     var onScroll: ((CGRect) -> Void)? {
-        didSet { lastReportedBounds = nil }
+        didSet { lastReportedBounds = nil; lastReportedTopInset = nil }
     }
 
     /// scroll-event-throttle, in milliseconds: 0 reports every frame.
     var scrollEventThrottle: Double = 0
 
     private var lastReportedBounds: CGRect?
+    private var lastReportedTopInset: CGFloat?
+
+    /// What the bars over the content take at its top, without the refresh spinner's share of
+    /// adjustedContentInset: `visibleTop` is the offset plus this.
+    var barsTopInset: CGFloat {
+        contentInset.top + (contentInsetAdjustmentBehavior == .never ? 0 : safeAreaInsets.top)
+    }
     private var lastReportTime: CFTimeInterval = 0
     private var hasPendingReport = false
 
@@ -114,7 +131,7 @@ final class VueScrollView: UIScrollView {
 
     // Within the throttle, the report waits for its end, so the last position always reaches JS.
     private func reportScrollThrottled() {
-        guard onScroll != nil, bounds != lastReportedBounds, !hasPendingReport else { return }
+        guard onScroll != nil, hasUnreportedChange, !hasPendingReport else { return }
 
         let elapsed = (CACurrentMediaTime() - lastReportTime) * 1000
         guard elapsed < scrollEventThrottle else { return reportScroll() }
@@ -126,10 +143,13 @@ final class VueScrollView: UIScrollView {
         }
     }
 
+    private var hasUnreportedChange: Bool { bounds != lastReportedBounds || barsTopInset != lastReportedTopInset }
+
     private func reportScroll() {
-        guard let onScroll, bounds != lastReportedBounds else { return }
+        guard let onScroll, hasUnreportedChange else { return }
 
         lastReportedBounds = bounds
+        lastReportedTopInset = barsTopInset
         lastReportTime = CACurrentMediaTime()
         onScroll(bounds)
     }

@@ -10,7 +10,7 @@ const WINDOW = { width: 390, height: 844 }
 const viewsById = { 0: { type: 'root', children: [], props: {}, style: {} } }
 let keyboardDismissCount = 0
 const layoutAnimations = []
-const animated = { nodes: {}, started: [], stopped: [], styles: {}, events: {} }
+const animated = { nodes: {}, started: [], stopped: [], styles: {}, events: {}, dropped: [] }
 const storage = new Map()
 const fetchRequests = []
 const abortedFetchIds = []
@@ -408,6 +408,7 @@ globalThis.__native = {
   configureNextLayoutAnimation: (config) => layoutAnimations.push(config),
 
   createAnimatedNode: (id, config) => (animated.nodes[id] = config),
+  dropAnimatedNode: (id) => animated.dropped.push(id),
   setAnimatedValue: (id, value) => (animated.nodes[id].value = value),
   startAnimation: (animationId, nodeId, config) => animated.started.push({ nodeId, ...config }),
   stopAnimation: (nodeId) => animated.stopped.push(nodeId),
@@ -1935,6 +1936,58 @@ while (listWindow().children.length > 0) {
   await settle()
 }
 assert.ok(listTexts().includes('Nothing here. Pull to bring the items back.')) // #empty slot
+
+// ---------- SectionList: sections, sticky headers, scrollToLocation ----------
+
+const sectionsId = await open('explore/sections')
+const sectionsViewId = descendantOfType(sectionsId, 'ScrollView')
+const stickyCopies = () =>
+  renderedViewIds(sectionsId).filter((id) => {
+    const view = viewsById[id]
+
+    return view.type === 'View' && view.style.position === 'absolute' && view.style.top === 0
+  })
+// Where a sticky copy sits in the content at scroll position y, from its curve, as native follows it.
+const translationAt = (viewId, y) => {
+  const curve = animated.nodes[animated.styles[viewId].transform[0].node]
+  const { inputRange, outputRange } = curve
+  const clamped = Math.min(Math.max(y, inputRange[0]), inputRange.at(-1))
+  const segment = Math.max(inputRange.findIndex((input) => input >= clamped) - 1, 0)
+  const progress = (clamped - inputRange[segment]) / (inputRange[segment + 1] - inputRange[segment])
+
+  assert.equal(curve.parent, animated.events[sectionsViewId].scroll.visibleTop)
+
+  return outputRange[segment] + progress * (outputRange[segment + 1] - outputRange[segment])
+}
+
+// Each section's header, its rows and the list's footer.
+assert.ok(renderedTexts(sectionsId).includes('A'))
+assert.ok(renderedTexts(sectionsId).includes('Ada'))
+assert.ok(renderedTexts(sectionsId).includes('42 contacts'))
+
+// Copies of A's header and of B's (5 rows down; rows are 50 points until measured) over the list,
+// natively on their rows, then A's pinned at the top until B's arrives and pushes it up.
+const [copyOfA, copyOfB] = stickyCopies()
+assert.deepEqual(renderedTexts(copyOfA), ['A'])
+assert.deepEqual(renderedTexts(copyOfB), ['B'])
+assert.equal(translationAt(copyOfA, -30), 0)
+assert.equal(translationAt(copyOfA, 120), 120)
+assert.equal(translationAt(copyOfA, 220), 200)
+assert.equal(translationAt(copyOfB, 0), 250)
+assert.equal(translationAt(copyOfB, 220), 250)
+assert.equal(translationAt(copyOfB, 300), 300)
+
+// Far down, the pinned header's copy stays though its row has left the rendered window.
+globalThis.__dispatch(sectionsViewId, 'scroll', { x: 0, y: 1500, width: 358, height: 600 })
+await settle()
+const [pinnedCopy] = stickyCopies()
+assert.equal(translationAt(pinnedCopy, 1500), 1500)
+assert.deepEqual(viewsById[pinnedCopy].props.accessibility, { hidden: true })
+
+// The letters scroll to their section: B's header is the 6th row.
+press(pressableContaining('B', sectionsId))
+await settle()
+assert.deepEqual(scrollCalls.at(-1)?.slice(0, 4), ['scrollTo', sectionsViewId, null, 250])
 
 // ---------- Colors ----------
 

@@ -4,21 +4,42 @@ import {
   computed,
   defineComponent,
   h,
+  mergeProps,
   onBeforeUnmount,
+  onBeforeUpdate,
   reactive,
   ref,
   watch,
+  type Component,
   type PropType,
   type SetupContext,
   type SlotsType,
   type VNode,
 } from '@vue/runtime-core'
+import {
+  Animated,
+  animatedEventValues,
+  dropAnimatedNodes,
+  isAnimatedEvent,
+  reinterpolate,
+  type AnimatedEvent,
+  type AnimatedNode,
+} from './animated'
 import { rowAt, rowOffsets } from './list-window'
-import type { FlatListMethods, LayoutEvent, ScrollEvent, ScrollViewMethods, Style } from './types'
+import type {
+  FlatListMethods,
+  LayoutEvent,
+  ScrollEvent,
+  ScrollViewMethods,
+  SectionListMethods,
+  Style,
+} from './types'
 
 type Listener = ((payload: unknown) => void) | undefined
 
 const MINIMUM_PRESSED_TIME = 130 // ms
+// Past any list's length: the last sticky row stays pinned this far down.
+const FAR_AWAY = 1000000
 
 // Vue's template compiler normalizes `:style`, so it can't be a function of the pressed state: the pressed
 // look goes in `pressed-style`, merged over `style` while pressed. The slot also receives { pressed },
@@ -110,6 +131,11 @@ export interface FlatListProps<Item> {
   itemWidth?: number
   /** The row's key; its index by default. */
   keyExtractor?: (item: Item, index: number) => string | number
+  /**
+   * Rows that stay at the top once scrolled past (section headers), until the next one pushes them
+   * up. Vertical lists only.
+   */
+  stickyIndices?: number[]
   style?: Style
 }
 
@@ -124,7 +150,10 @@ const defaultKey = (_item: unknown, index: number) => index
 
 /** FlatList as the renderer registers it; apps get the generic type below. */
 export const FlatListComponent = defineComponent(
-  <Item>(props: FlatListProps<Item>, { slots, expose }: SetupContext<{}, FlatListSlots<Item>>) => {
+  <Item>(
+    props: FlatListProps<Item>,
+    { slots, expose, attrs }: SetupContext<{}, FlatListSlots<Item>>,
+  ) => {
     const keyOf = (item: Item, index: number) => (props.keyExtractor ?? defaultKey)(item, index)
     const scrollPosition = ref(0)
     const viewportLength = ref(0)
@@ -256,35 +285,178 @@ export const FlatListComponent = defineComponent(
       scrollToIndex({ index, animated }) {
         const row = Math.min(Math.max(index, 0), Math.max(props.data.length - 1, 0))
 
-        scrollToOffset(headerLength.value + (offsets.value[row] ?? 0), animated)
+        scrollToOffset(
+          headerLength.value + (offsets.value[row] ?? 0) - pinnedLengthOver(row),
+          animated,
+        )
       },
     }
 
     expose(methods)
 
+    // The sticky row that would be pinned over this row at the top, so it isn't scrolled under it.
+    function pinnedLengthOver(row: number) {
+      const indices = props.horizontal ? [] : (props.stickyIndices ?? [])
+      const before = indices.filter((index) => index < row)
+      const pinned = before[before.length - 1]
+
+      if (pinned === undefined || indices.includes(row)) return 0
+
+      return offsets.value[pinned + 1] - offsets.value[pinned]
+    }
+
+    // The rows with a copy over the list: the sticky ones near the screen, and the one pinned at the
+    // top. All of them, not just the pinned one and the next, so a fast fling reaching rows before
+    // JS hears about it still finds their copies there. The same array while they don't change, so
+    // scrolling doesn't render the copies again.
+    const copiedRows = computed<number[]>((previous) => {
+      const indices = props.stickyIndices ?? []
+      const passed = indices.filter((index) => offsets.value[index] <= scrollPosition.value)
+      const pinned = passed[passed.length - 1]
+      const nearby = indices.filter(
+        (index) => index >= start.value && index < end.value && index !== pinned,
+      )
+      const rows = (pinned === undefined ? nearby : [pinned, ...nearby]).filter(
+        (index) => index < props.data.length,
+      )
+      const unchanged =
+        previous?.length === rows.length && rows.every((row, index) => previous[index] === row)
+
+      return unchanged ? previous : rows
+    })
+
+    // The scroll offset, followed natively by the copies: moved from JS, they'd trail the list by a
+    // frame or more. The app's own, when its Animated.event on @scroll maps `visibleTop`.
+    let ownScrollOffset: Animated.Value | undefined
+    let scrollOffset: Animated.Value | undefined
+    let stickyScroll: { appHandler: unknown; event: AnimatedEvent<ScrollEvent> } | undefined
+    // A few, reused as copies come and go; each one's ranges change in place as rows are measured.
+    type CurveRanges = { inputRange: number[]; outputRange: number[]; extrapolate: 'clamp' }
+    const curves: { node: AnimatedNode; ranges: CurveRanges; key: string }[] = []
+
+    onBeforeUnmount(() =>
+      dropAnimatedNodes([
+        ...curves.map((curve) => curve.node),
+        ...(ownScrollOffset ? [ownScrollOffset] : []),
+      ]),
+    )
+
+    function scrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
+      if (!stickyScroll || stickyScroll.appHandler !== appHandler) {
+        stickyScroll = { appHandler, event: mappedScrollEvent(appHandler) }
+      }
+
+      return stickyScroll.event
+    }
+
+    function mappedScrollEvent(appHandler: unknown): AnimatedEvent<ScrollEvent> {
+      const appValues = isAnimatedEvent(appHandler) ? animatedEventValues(appHandler) : {}
+      const offset = appValues.visibleTop ?? (ownScrollOffset ??= new Animated.Value(0))
+
+      // The copies' curves follow the new value; their views stay bound to them.
+      if (offset !== scrollOffset) {
+        for (const curve of curves) reinterpolate(curve.node, offset, curve.ranges)
+
+        scrollOffset = offset
+      }
+
+      return Animated.event<ScrollEvent>(
+        { ...appValues, visibleTop: offset },
+        {
+          listener(event) {
+            handleScroll(event)
+
+            const appListener = isAnimatedEvent(appHandler) ? appHandler.listener : appHandler
+
+            for (const listener of [appListener].flat()) {
+              if (typeof listener === 'function') listener(event)
+            }
+          },
+        },
+      )
+    }
+
+    // Where a sticky row's copy sits in the content for each scroll offset: on the row until the row
+    // reaches the top, then with the top until the next sticky row pushes it up.
+    function stickyCurve(slot: number, row: number, paddingTop: number) {
+      const next = props.stickyIndices?.find((index) => index > row)
+      const top = paddingTop + headerLength.value + offsets.value[row]
+      const length = offsets.value[row + 1] - offsets.value[row]
+      const pushedAt =
+        next === undefined
+          ? top + FAR_AWAY
+          : Math.max(top, paddingTop + headerLength.value + offsets.value[next] - length)
+      const inputRange = [top, Math.max(pushedAt, top + 1)]
+      const outputRange = [top, pushedAt]
+      const key = `${inputRange}|${outputRange}`
+      const curve = curves[slot]
+      const ranges: CurveRanges = { inputRange, outputRange, extrapolate: 'clamp' }
+
+      if (curve?.key === key) return curve.node
+
+      if (curve) {
+        reinterpolate(curve.node, scrollOffset!, ranges)
+        Object.assign(curve, { ranges, key })
+
+        return curve.node
+      }
+
+      curves[slot] = { node: scrollOffset!.interpolate(ranges), ranges, key }
+
+      return curves[slot].node
+    }
+
+    // Inside the ScrollView, after the rows: over them, and under its scroll indicators. Their own
+    // component: it renders again when the copied rows change, not on every scroll.
+    const StickyRows = defineComponent(() => () => {
+      const padding = paddingOf(props.style)
+
+      return copiedRows.value.map((row, slot) =>
+        h(
+          'View',
+          {
+            key: row,
+            'aria-hidden': true,
+            style: {
+              position: 'absolute',
+              top: 0,
+              left: padding.left,
+              right: padding.right,
+              transform: [{ translateY: stickyCurve(slot, row, padding.top) }],
+            },
+          },
+          slots.item?.({ item: props.data[row], index: row }),
+        ),
+      )
+    })
+
     return () => {
       const rows = props.data.slice(start.value, end.value).map(renderRow)
+      const hasStickyRows = !props.horizontal && props.stickyIndices !== undefined
 
-      // Other attributes (refreshing, @refresh...) fall through to the ScrollView.
+      // Other attributes (refreshing, @refresh...) go to the ScrollView. The app's @scroll is part of
+      // the sticky rows' own.
       return h(
         'ScrollView',
-        {
+        mergeProps(hasStickyRows ? { ...attrs, onScroll: undefined } : attrs, {
           ref: scrollView,
           style: props.style,
           horizontal: props.horizontal,
-          onScroll: handleScroll,
-        },
+          onScroll: hasStickyRows ? scrollEvent(attrs.onScroll) : handleScroll,
+        }),
         [
           renderHeader(),
           h('View', { style: windowStyle() }, rows),
           props.data.length === 0 ? slots.empty?.({}) : null,
           slots.footer?.({}),
+          hasStickyRows ? h(StickyRows) : null,
         ],
       )
     }
   },
   {
     name: 'FlatList',
+    inheritAttrs: false,
     // At runtime too: Boolean casting (a bare `horizontal` is true) and what isn't a prop falls through.
     props: {
       data: { type: Array as PropType<unknown[]>, required: true },
@@ -292,6 +464,7 @@ export const FlatListComponent = defineComponent(
       itemHeight: Number,
       itemWidth: Number,
       keyExtractor: Function as PropType<(item: unknown, index: number) => string | number>,
+      stickyIndices: Array as PropType<number[]>,
       style: Object as PropType<Style>,
     },
     slots: Object as FlatListSlots<unknown>,
@@ -309,6 +482,175 @@ export const FlatList = FlatListComponent as unknown as new <Item>(props: FlatLi
     header?: RowSlot<{}>
     footer?: RowSlot<{}>
     empty?: RowSlot<{}>
+  }
+}
+
+export interface SectionListSection<Item> {
+  data: Item[]
+  /** Keeps its rows' keys when sections are added or moved; its position otherwise. */
+  key?: string | number
+}
+
+// A FlatList of sections: each one's header, its items and its footer are rows of one list, windowed
+// together. Headers stay at the top while their section scrolls by (`sticky-section-headers`, on by
+// default). Generic: `section` in the slots has the type of `sections`' elements, `item` of their data.
+/** The type of a section's items. */
+type SectionItem<Section> = Section extends { data: (infer Item)[] } ? Item : never
+
+export interface SectionListProps<Section extends SectionListSection<unknown>> {
+  sections: Section[]
+  keyExtractor?: (item: SectionItem<Section>, index: number) => string | number
+  stickySectionHeaders?: boolean
+  style?: Style
+}
+
+/** A row of the flattened list. */
+type SectionRow<Item, Section> =
+  | { type: 'header' | 'footer'; section: Section; sectionIndex: number }
+  | { type: 'item'; item: Item; index: number; section: Section; sectionIndex: number }
+
+/** SectionList as the renderer registers it; apps get the generic type below. */
+export const SectionListComponent = defineComponent(
+  (
+    props: SectionListProps<SectionListSection<unknown>>,
+    { slots, expose, attrs }: SetupContext,
+  ) => {
+    type Row = SectionRow<unknown, SectionListSection<unknown>>
+
+    // Slots aren't reactive: read again before each render, for one added or removed with v-if.
+    const hasSlot = reactive({ header: false, footer: false })
+    const readSlots = () => {
+      hasSlot.header = slots['section-header'] !== undefined
+      hasSlot.footer = slots['section-footer'] !== undefined
+    }
+
+    readSlots()
+    onBeforeUpdate(readSlots)
+
+    const rows = computed(() =>
+      props.sections.flatMap((section, sectionIndex): Row[] => [
+        ...(hasSlot.header ? [{ type: 'header' as const, section, sectionIndex }] : []),
+        ...section.data.map((item, index) => ({
+          type: 'item' as const,
+          item,
+          index,
+          section,
+          sectionIndex,
+        })),
+        ...(hasSlot.footer ? [{ type: 'footer' as const, section, sectionIndex }] : []),
+      ]),
+    )
+    const stickyIndices = computed(() =>
+      props.stickySectionHeaders
+        ? rows.value.flatMap((row, index) => (row.type === 'header' ? [index] : []))
+        : undefined,
+    )
+
+    function keyOf(row: Row) {
+      const section = row.section.key ?? row.sectionIndex
+
+      // Structured, so keys with dashes in them can't collide.
+      if (row.type !== 'item') return JSON.stringify([row.type, section])
+
+      return JSON.stringify([
+        'item',
+        section,
+        props.keyExtractor?.(row.item, row.index) ?? row.index,
+      ])
+    }
+
+    function renderRow({ item: row }: { item: Row }) {
+      if (row.type !== 'item') {
+        const slot = row.type === 'header' ? slots['section-header'] : slots['section-footer']
+
+        return slot?.({ section: row.section })
+      }
+
+      return slots.item?.({ item: row.item, index: row.index, section: row.section })
+    }
+
+    const list = shallowRef<FlatListMethods | null>(null)
+    const methods: SectionListMethods = {
+      scrollTo: (options) => list.value?.scrollTo(options),
+
+      scrollToEnd: (options) => list.value?.scrollToEnd(options),
+
+      // To that item, or without one, to the section's start: its header, or its first item.
+      scrollToLocation({ sectionIndex, itemIndex, animated }) {
+        const index = rows.value.findIndex(
+          (row) =>
+            row.sectionIndex === sectionIndex &&
+            (itemIndex === undefined
+              ? row.type !== 'footer'
+              : row.type === 'item' && row.index === itemIndex),
+        )
+
+        if (index >= 0) list.value?.scrollToIndex({ index, animated })
+      },
+    }
+
+    expose(methods)
+
+    return () =>
+      h(
+        // Generic: h can't infer its props.
+        FlatListComponent as Component,
+        mergeProps(attrs, {
+          ref: list,
+          data: rows.value,
+          keyExtractor: keyOf,
+          stickyIndices: stickyIndices.value,
+          style: props.style,
+        }),
+        {
+          item: renderRow,
+          header: slots.header,
+          footer: slots.footer,
+          empty: slots.empty,
+        },
+      )
+  },
+  {
+    name: 'SectionList',
+    inheritAttrs: false,
+    props: {
+      sections: { type: Array as PropType<SectionListSection<unknown>[]>, required: true },
+      keyExtractor: Function as PropType<(item: unknown, index: number) => string | number>,
+      stickySectionHeaders: { type: Boolean, default: true },
+      style: Object as PropType<Style>,
+    },
+  },
+)
+
+// Typed like FlatList: a generic constructor, so templates infer Section from `sections`, and the
+// items' type from its data.
+export const SectionList = SectionListComponent as unknown as new <
+  Section extends SectionListSection<unknown>,
+>(
+  props: SectionListProps<Section>,
+) => {
+  $props: SectionListProps<Section>
+  $slots: {
+    item: RowSlot<{ item: SectionItem<Section>; index: number; section: Section }>
+    'section-header'?: RowSlot<{ section: Section }>
+    'section-footer'?: RowSlot<{ section: Section }>
+    header?: RowSlot<{}>
+    footer?: RowSlot<{}>
+    empty?: RowSlot<{}>
+  }
+}
+
+function paddingOf(style: Style | undefined) {
+  const side = (...keys: (keyof Style)[]) => {
+    const value = keys.map((key) => style?.[key]).find((padding) => padding !== undefined)
+
+    return typeof value === 'number' ? value : 0
+  }
+
+  return {
+    top: side('paddingTop', 'paddingVertical', 'padding'),
+    left: side('paddingLeft', 'paddingHorizontal', 'padding'),
+    right: side('paddingRight', 'paddingHorizontal', 'padding'),
   }
 }
 
