@@ -87,6 +87,7 @@ To run on a phone, see [Getting started](docs/getting-started.md#run-on-a-phone)
 | [`@nativue/audio`](packages/audio)                 | sound playback and recording                    |
 | [`@nativue/auth-session`](packages/auth-session)   | OAuth sign-in in the secure browser             |
 | [`@nativue/biometrics`](packages/biometrics)       | Face ID, Touch ID and fingerprint               |
+| [`@nativue/camera`](packages/camera)               | camera preview, photos, videos and QR codes     |
 | [`@nativue/clipboard`](packages/clipboard)         | copying text to the clipboard                   |
 | [`@nativue/crypto`](packages/crypto)               | UUIDs and SHA-256 hashes                        |
 | [`@nativue/device`](packages/device)               | the app's version and the device's model        |

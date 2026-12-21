@@ -9,6 +9,7 @@
 | [`@nativue/audio`](../packages/audio/README.md)                 | sound playback (files, imported sounds, streams) and microphone recording     |
 | [`@nativue/auth-session`](../packages/auth-session/README.md)   | OAuth sign-in (with PKCE) in the system's secure browser                      |
 | [`@nativue/biometrics`](../packages/biometrics/README.md)       | Face ID, Touch ID and fingerprint                                             |
+| [`@nativue/camera`](../packages/camera/README.md)               | a camera preview, with photos, videos, and QR code and barcode scanning       |
 | [`@nativue/clipboard`](../packages/clipboard/README.md)         | copying text to the clipboard                                                 |
 | [`@nativue/crypto`](../packages/crypto/README.md)               | UUIDs and SHA-256 hashes, computed natively                                   |
 | [`@nativue/device`](../packages/device/README.md)               | the app's version and build, and the device's model                           |
