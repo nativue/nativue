@@ -27,7 +27,7 @@
     "typecheck": "vue-tsc"
   },
   "devDependencies": {
-    "kysely": "^0.29.9"
+    "kysely": "^0.29.10"
   },
   "peerDependencies": {
     "@nativue/core": ">=0.14.0",
